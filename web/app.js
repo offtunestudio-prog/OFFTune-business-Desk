@@ -287,7 +287,29 @@ function renderNav() {
   const visible=navItems().filter(item=>state.user?.role==="owner"||item.id==="overview"||available.has(item.id==="my-goals"?"targets":item.id));
   $("#nav").innerHTML = visible.map(item => `<button class="nav-link ${state.page === item.id ? "active" : ""}" data-page="${item.id}"><span class="nav-icon">${item.icon}</span><span>${item.label}</span></button>`).join("");
   updateNotificationUI();
-  $$("#nav [data-page]").forEach(n => n.onclick = () => navigate(n.dataset.page));
+  $("#nav [data-page]").forEach(n => {
+    n.onclick = () => navigate(n.dataset.page);
+    n.onpointerenter = () => prefetchPageData(n.dataset.page);
+    n.onfocus = () => prefetchPageData(n.dataset.page);
+  });
+}
+function prefetchPageData(page) {
+  if (!state.user) return;
+  const month=encodeURIComponent(state.targetsMonth||today().slice(0,7));
+  const routes={
+    overview:["/api/dashboard"],
+    targets:["/api/targets?month="+month],
+    "my-goals":["/api/targets/self?month="+month],
+    collections:["/api/payments","/api/installments","/api/analytics/batches","/api/analytics/courses"],
+    followup:["/api/payments","/api/installments","/api/followup/settings"],
+    invoices:["/api/invoices"],
+    expenses:["/api/expenses"],
+    incentives:["/api/commissions","/api/commissions/payouts"],
+    reports:["/api/orders","/api/payments","/api/installments","/api/commissions","/api/expenses"],
+    settings:["/api/audit","/api/settings/ai-routing","/api/settings/email-sender","/api/settings/reminders","/api/settings/razorpay","/api/settings/ai-provider"],
+    messages:["/api/team/messages"]
+  }[page]||[];
+  routes.forEach(path=>{api(path).catch(()=>{});});
 }
 function workspaceSkeleton(){
   return '<div class="workspace-skeleton" role="status" aria-label="Workspace content is opening"><span class="skeleton-bar wide"></span><span class="skeleton-bar medium"></span><div class="skeleton-grid"><span></span><span></span><span></span></div><span class="skeleton-bar short"></span><span class="skeleton-panel"></span></div>';
@@ -302,10 +324,9 @@ async function navigate(page,initial=null) {
   const content=$("#content");
   const priorSnapshot=pageSnapshots.get(page);
   content.setAttribute("aria-busy","true");
-  content.inert=true;
   if(priorSnapshot){
-    content.innerHTML="<div class=\"workspace-refreshing\" role=\"status\">Showing the last view while updating…</div>"+priorSnapshot;
-    content.classList.add("refreshing");
+    content.innerHTML=priorSnapshot;
+    content.classList.remove("refreshing");
   }else{
     content.classList.remove("refreshing");
     content.innerHTML=workspaceSkeleton();
@@ -354,7 +375,7 @@ async function navigate(page,initial=null) {
     if(generation===navigationGeneration){pageSnapshots.set(page,content.innerHTML);persistPageSnapshots();}
   } catch (e) { if(generation===navigationGeneration)content.innerHTML = `<div class="notice error">${esc(e.message)}</div>`; }
   finally {
-    if(generation===navigationGeneration){content.classList.remove("refreshing");content.inert=false;content.removeAttribute("aria-busy");}
+    if(generation===navigationGeneration){content.classList.remove("refreshing");content.removeAttribute("aria-busy");}
   }
 }
 
