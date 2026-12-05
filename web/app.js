@@ -287,7 +287,7 @@ function renderNav() {
   const visible=navItems().filter(item=>state.user?.role==="owner"||item.id==="overview"||available.has(item.id==="my-goals"?"targets":item.id));
   $("#nav").innerHTML = visible.map(item => `<button class="nav-link ${state.page === item.id ? "active" : ""}" data-page="${item.id}"><span class="nav-icon">${item.icon}</span><span>${item.label}</span></button>`).join("");
   updateNotificationUI();
-  $("#nav [data-page]").forEach(n => {
+  document.querySelectorAll("#nav [data-page]").forEach(n => {
     n.onclick = () => navigate(n.dataset.page);
     n.onpointerenter = () => prefetchPageData(n.dataset.page);
     n.onfocus = () => prefetchPageData(n.dataset.page);
