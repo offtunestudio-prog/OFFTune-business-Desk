@@ -296,17 +296,21 @@ function renderNav() {
 function prefetchPageData(page) {
   if (!state.user) return;
   const month=encodeURIComponent(state.targetsMonth||today().slice(0,7));
+  const owner=state.user.role==="owner",manager=state.user.role==="manager";
   const routes={
     overview:["/api/dashboard"],
     targets:["/api/targets?month="+month],
     "my-goals":["/api/targets/self?month="+month],
     collections:["/api/payments","/api/installments","/api/analytics/batches","/api/analytics/courses"],
     followup:["/api/payments","/api/installments","/api/followup/settings"],
-    invoices:["/api/invoices"],
+    batches:["/api/analytics/batches"],
+    analytics:["/api/analytics/courses"],
+    invoices:["/api/invoices",...(owner||manager?["/api/settings/reminders","/api/invoice/template"]:[])],
     expenses:["/api/expenses"],
-    incentives:["/api/commissions","/api/commissions/payouts"],
-    reports:["/api/orders","/api/payments","/api/installments","/api/commissions","/api/expenses"],
-    settings:["/api/audit","/api/settings/ai-routing","/api/settings/email-sender","/api/settings/reminders","/api/settings/razorpay","/api/settings/ai-provider"],
+    incentives:["/api/commissions","/api/commissions/payouts",...(owner?["/api/incentive/settings"]:manager?["/api/incentive/team-rules"]:[])],
+    team:["/api/dashboard",...(owner?["/api/team/designations","/api/incentive/settings"]:manager?["/api/incentive/team-rules"]:[])],
+    reports:["/api/orders","/api/payments","/api/installments","/api/commissions",...(owner?["/api/expenses"]:[])],
+    settings:["/api/team","/api/audit","/api/settings/ai-routing","/api/settings/email-sender","/api/settings/reminders","/api/settings/razorpay","/api/settings/ai-provider"],
     messages:["/api/team/messages"]
   }[page]||[];
   routes.forEach(path=>{api(path).catch(()=>{});});
@@ -319,6 +323,7 @@ async function navigate(page,initial=null) {
   if(state.user?.role!=="owner"&&page!=="overview"&&!(state.user?.permissions||[]).includes(permissionKey)){toast("This feature is not enabled for your designation",true);page="overview";}
   const generation=++navigationGeneration;
   state.page = page; renderNav();
+  prefetchPageData(page);
   const meta = navItems().find(x => x.id === page); if (!meta) return;
   $("#page-title").textContent = meta.label;
   const content=$("#content");
@@ -332,8 +337,8 @@ async function navigate(page,initial=null) {
     content.innerHTML=workspaceSkeleton();
   }
   try {
-    const commonDependencies={products:["products"],batches:["batches","orders"],analytics:["products","batches","orders"],collections:["products","batches","orders","team"],followup:["orders"],incentives:["orders"],team:["team"],reports:["orders"],settings:["team"]}[page]||[];
-    const deferredDependencies=page==="settings"?[state.settingsPromise]:page==="incentives"?[state.incentiveRulesPromise]:[];
+    const commonDependencies={products:["products"],batches:["batches","orders"],analytics:["products","batches","orders"],collections:["products","batches","orders","team"],followup:["orders"],incentives:["orders"],team:["team"]}[page]||[];
+    const deferredDependencies=page==="settings"?[state.settingsPromise]:[];
     const commonReady=Promise.all([...commonDependencies.map(key=>state.commonDataPromises?.[key]),...deferredDependencies].filter(Boolean));
     const needsDashboard = page === "overview" || page === "team";
     const range = page === "overview" ? initial?.range||overviewRange(state.overviewPreset) : null;
