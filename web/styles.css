@@ -1574,3 +1574,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,[data-action]:fo
 :root[data-theme="dark"] #ai-root .ai-task-empty{border-color:#49445c;background:rgba(36,38,54,.7)}
 :root[data-theme="dark"] #ai-root .ai-task-empty strong{color:#eee9ff}
 :root[data-theme="dark"] #ai-root .ai-task-empty p{color:#aaa9c2}
+
+/* Workspace surface polish */
+:root{--shadow:0 10px 30px rgba(25,42,79,.055)}
+.sidebar{background:radial-gradient(circle at 8% 0%,rgba(95,116,222,.18),transparent 34%),#111b2e}
+.nav-link{position:relative;outline-offset:3px;transition:background .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease}
+.nav-link:hover{transform:translateX(3px)}
+.nav-link.active{background:linear-gradient(105deg,#4a66dc,#6754d1);box-shadow:0 8px 20px rgba(46,61,145,.28)}
+.nav-link.active::before{content:"";position:absolute;left:0;top:21%;bottom:21%;width:3px;border-radius:5px;background:#d9d3ff}
+.nav-link:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #8d79f2;outline-offset:3px}
+.topbar{background:rgba(255,255,255,.92);box-shadow:0 5px 24px rgba(22,37,69,.025)}
+.metric-card,.panel{transition:border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.metric-card:hover,.panel:hover{border-color:#dfe4f3;box-shadow:0 15px 35px rgba(25,42,79,.08)}
+.metric-card:hover{transform:translateY(-2px)}
+@media(prefers-reduced-motion:reduce){.nav-link,.metric-card,.panel{transition:none}.nav-link:hover,.metric-card:hover{transform:none}}
