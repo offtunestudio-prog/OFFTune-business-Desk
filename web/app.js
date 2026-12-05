@@ -1657,7 +1657,7 @@ async function openAIAssistant(){
   const existingAI=document.querySelector("#ai-root .ai-workspace");
   if(existingAI){if(existingAI.classList.contains("is-live-mini"))existingAI.querySelector("[data-live-size]")?.click();return;}
   let status={enabled:false,model:""};
-  const aiSegment=state.page||"overview";
+  let aiSegment=state.page||"overview";
   try{status=await api("/api/ai/status?segment="+encodeURIComponent(aiSegment));}catch(error){toast(error.message,true);return;}
   const messages=[];
   const providerLabels={google:"Gemini",openrouter:"OpenRouter",openai:"OpenAI",custom:"Custom"};
@@ -1666,7 +1666,7 @@ async function openAIAssistant(){
   const providerOptions=connectedProviders.map(provider=>`<option value="${esc(provider)}" ${provider===status.provider?"selected":""}>${esc(providerLabels[provider]||provider)}</option>`).join("");
   const modelLabel=status.live_enabled?"LIVE VOICE · READY":status.enabled?"CHAT · READY":(state.user?.role==="owner"?"OWNER SETUP NEEDED":"ASK OWNER TO SET UP");
   const aiRoot=document.getElementById("ai-root")||Object.assign(document.createElement("div"),{id:"ai-root"});if(!aiRoot.isConnected)document.body.append(aiRoot);
-  aiRoot.innerHTML=`<div class="modal-backdrop ai-backdrop"><section class="modal ai-modal ai-workspace" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title"><header class="ai-topbar"><div class="ai-title-brand"><img class="ai-brand-logo" src="/q-logo.png?v=20261031-qbrand-v1" alt=""><div><p class="eyebrow">OFFTUNE DEX</p><h2 id="ai-modal-title">AI Desk</h2></div></div><div class="ai-top-meta"><div class="ai-chat-model-switch"><span class="ai-chat-model-caption">Model</span><select data-chat-provider aria-label="Chat AI provider">${providerOptions}</select><input data-chat-model aria-label="Chat model" list="ai-chat-model-catalog" value="${esc(status.model||"")}" maxlength="200" autocomplete="off"><datalist id="ai-chat-model-catalog"></datalist></div><span class="ai-context-page">${esc(status.segment_title||"Workspace")}</span></div><div class="ai-top-actions"><button type="button" class="ai-live-launch ${status.live_enabled?"":"hidden"}" data-live-toggle aria-pressed="false">Live voice</button><button type="button" class="ai-settings-shortcut ${state.user?.role==="owner"?"":"hidden"}" data-ai-settings aria-label="AI settings">Settings</button><button class="modal-close" data-ai-close aria-label="Close OFFTune Dex AI">×</button></div></header><div class="ai-workspace-body"><div class="ai-conversation"><section class="ai-live-panel hidden" aria-label="OFFTune Dex AI live voice"><div class="ai-live-head"><span class="ai-live-kicker">OFFTUNE DEX · LIVE</span><div class="ai-live-head-actions"><button type="button" class="ai-live-size" data-live-size aria-label="Expand live voice">Expand</button><button type="button" class="ai-live-panel-close" data-live-panel-close aria-label="End live voice">End</button></div></div><div class="ai-live-orb-wrap"><button type="button" class="ai-live-orb" data-live-orb aria-label="Start live voice"><span><img src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune"></span></button></div><strong data-live-state>Tap the orb to start talking</strong><small>বাংলা · हिन्दी · ENGLISH</small><label class="ai-live-model">Gemini Live model<select data-live-model aria-label="Live voice model"><option value="gemini-3.8-live">Gemini 3.8 Live</option><option value="gemini-3.8-live-extended-thinking">Gemini 3.8 Live · Thinking</option><option value="gemini-3.1-flash-live-preview">Gemini 3.1 Flash Live</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">Gemini 2.5 Flash Live</option></select></label><button type="button" class="ai-live-check" data-live-check>Check connection without microphone</button><div class="ai-live-proposal hidden" data-live-proposal aria-live="assertive"></div></section><div class="ai-chat-log" id="ai-chat-log" aria-live="polite"><article class="ai-welcome assistant"><div class="ai-welcome-orb"><span>✳</span></div><p class="ai-welcome-kicker">YOUR BUSINESS, IN CONTEXT</p><h3>What can I help you with?</h3><p class="ai-welcome-copy">Ask a question about ${esc(status.segment_title||"your workspace")}, explore the numbers, or ask Dex to prepare a change for your review.</p><div class="ai-welcome-suggestions"><button type="button" data-ai-prompt="Summarize this section and highlight the most important numbers.">Give me a quick summary <span>↗</span></button><button type="button" data-ai-prompt="What needs attention here? Give me the top three items and why.">What should I focus on? <span>↗</span></button></div><small class="ai-welcome-note">Changes always wait for your confirmation.</small></article></div><form id="ai-chat-form" class="ai-chat-form"><div class="ai-privacy-bar"><span data-ai-provider-note>Messages go to ${esc(providerLabels[status.provider]||status.provider||"the selected AI")} when you send.</span><button type="button" class="ai-context-toggle-button" data-ai-context-toggle aria-pressed="true">Workspace data on</button><small>Turn off to keep workspace records out of AI replies.</small></div><div class="ai-composer-shell"><textarea name="message" rows="1" maxlength="3000" placeholder="${status.enabled?"Ask Dex anything about this workspace…":"Ask the owner to finish AI setup"}" ${status.enabled?"":"disabled"} required></textarea><div class="ai-composer-tools"><span class="ai-composer-hint">Enter to send · Shift + Enter for a new line</span><button class="ai-send-button" type="submit" aria-label="Send message" ${status.enabled?"":"disabled"}><span>↑</span></button></div></div><small class="ai-chat-footnote" data-ai-voice-status>Dex can make mistakes. Review important figures before acting.</small></form></div></div></section></div>`;
+  aiRoot.innerHTML=`<div class="modal-backdrop ai-backdrop"><section class="modal ai-modal ai-workspace" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title"><header class="ai-topbar"><div class="ai-title-brand"><img class="ai-brand-logo" src="/q-logo.png?v=20261031-qbrand-v1" alt=""><div><p class="eyebrow">OFFTUNE DEX</p><h2 id="ai-modal-title">AI Desk</h2></div></div><div class="ai-top-meta"><div class="ai-chat-model-switch"><span class="ai-chat-model-caption">Model</span><select data-chat-provider aria-label="Chat AI provider">${providerOptions}</select><input data-chat-model aria-label="Chat model" list="ai-chat-model-catalog" value="${esc(status.model||"")}" maxlength="200" autocomplete="off"><datalist id="ai-chat-model-catalog"></datalist></div><span class="ai-context-page">${esc(status.segment_title||"Workspace")}</span></div><div class="ai-top-actions"><button type="button" class="ai-live-launch ${status.live_enabled?"":"hidden"}" data-live-toggle aria-pressed="false">Live voice</button><button type="button" class="ai-settings-shortcut ${state.user?.role==="owner"?"":"hidden"}" data-ai-settings aria-label="AI settings">Settings</button><button type="button" class="ai-expand-button hidden" data-ai-expand aria-label="Expand AI Desk">Expand</button><button class="modal-close" data-ai-close aria-label="Close OFFTune Dex AI">×</button></div></header><div class="ai-workspace-body"><div class="ai-conversation"><section class="ai-live-panel hidden" aria-label="OFFTune Dex AI live voice"><div class="ai-live-head"><span class="ai-live-kicker">OFFTUNE DEX · LIVE</span><div class="ai-live-head-actions"><button type="button" class="ai-live-size" data-live-size aria-label="Expand live voice">Expand</button><button type="button" class="ai-live-panel-close" data-live-panel-close aria-label="End live voice">End</button></div></div><div class="ai-live-orb-wrap"><button type="button" class="ai-live-orb" data-live-orb aria-label="Start live voice"><span><img src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune"></span></button></div><strong data-live-state>Tap the orb to start talking</strong><small>বাংলা · हिन्दी · ENGLISH</small><label class="ai-live-model">Gemini Live model<select data-live-model aria-label="Live voice model"><option value="gemini-3.8-live">Gemini 3.8 Live</option><option value="gemini-3.8-live-extended-thinking">Gemini 3.8 Live · Thinking</option><option value="gemini-3.1-flash-live-preview">Gemini 3.1 Flash Live</option><option value="gemini-2.5-flash-native-audio-preview-12-2025">Gemini 2.5 Flash Live</option></select></label><button type="button" class="ai-live-check" data-live-check>Check connection without microphone</button><div class="ai-live-proposal hidden" data-live-proposal aria-live="assertive"></div></section><div class="ai-chat-log" id="ai-chat-log" aria-live="polite"><article class="ai-welcome assistant"><div class="ai-welcome-orb"><span>✳</span></div><p class="ai-welcome-kicker">YOUR BUSINESS, IN CONTEXT</p><h3>What can I help you with?</h3><p class="ai-welcome-copy">Ask a question about ${esc(status.segment_title||"your workspace")}, explore the numbers, or ask Dex to prepare a change for your review.</p><div class="ai-welcome-suggestions"><button type="button" data-ai-prompt="Summarize this section and highlight the most important numbers.">Give me a quick summary <span>↗</span></button><button type="button" data-ai-prompt="What needs attention here? Give me the top three items and why.">What should I focus on? <span>↗</span></button></div><small class="ai-welcome-note">Changes always wait for your confirmation.</small></article></div><form id="ai-chat-form" class="ai-chat-form"><div class="ai-privacy-bar"><span data-ai-provider-note>Messages go to ${esc(providerLabels[status.provider]||status.provider||"the selected AI")} when you send.</span><button type="button" class="ai-context-toggle-button" data-ai-context-toggle aria-pressed="true">Workspace data on</button><small>Turn off to keep workspace records out of AI replies.</small></div><div class="ai-composer-shell"><textarea name="message" rows="1" maxlength="3000" placeholder="${status.enabled?"Ask Dex anything about this workspace…":"Ask the owner to finish AI setup"}" ${status.enabled?"":"disabled"} required></textarea><div class="ai-composer-tools"><span class="ai-composer-hint">Enter to send · Shift + Enter for a new line</span><button class="ai-send-button" type="submit" aria-label="Send message" ${status.enabled?"":"disabled"}><span>↑</span></button></div></div><small class="ai-chat-footnote" data-ai-voice-status>Dex can make mistakes. Review important figures before acting.</small></form></div></div></section></div>`;
   
   const root=aiRoot,log=root.querySelector("#ai-chat-log"),form=root.querySelector("#ai-chat-form");
   const providerPicker=root.querySelector("[data-chat-provider]"),modelPicker=root.querySelector("[data-chat-model]"),modelCatalog=root.querySelector("#ai-chat-model-catalog"),providerNote=root.querySelector("[data-ai-provider-note]");
@@ -1698,7 +1698,7 @@ async function openAIAssistant(){
   root.querySelector("[data-ai-close]").onclick=close;
   const liveToggle=root.querySelector("[data-live-toggle]"),liveState=root.querySelector("[data-live-state]"),livePanel=root.querySelector(".ai-live-panel"),liveOrb=root.querySelector("[data-live-orb]"),liveModelPicker=root.querySelector("[data-live-model]"),liveCheck=root.querySelector("[data-live-check]"),liveProposal=root.querySelector("[data-live-proposal]"),liveSizeButton=root.querySelector("[data-live-size]"),voiceStatus=root.querySelector("[data-ai-voice-status]"); let shareWorkspaceData=true; const contextToggle=root.querySelector("[data-ai-context-toggle]"); const updateContextToggle=()=>{if(!contextToggle)return;contextToggle.setAttribute("aria-pressed",shareWorkspaceData?"true":"false");contextToggle.textContent=shareWorkspaceData?"Workspace data on":"Workspace data off";contextToggle.classList.toggle("is-on",shareWorkspaceData);}; contextToggle?.addEventListener("click",()=>{shareWorkspaceData=!shareWorkspaceData;updateContextToggle();}); updateContextToggle();
   const activity=document.createElement("aside");activity.className="ai-activity hidden";activity.setAttribute("aria-live","polite");activity.setAttribute("aria-label","AI action progress");root.append(activity);
-  const taskFeed=document.createElement("section");taskFeed.className="ai-task-feed";taskFeed.setAttribute("aria-label","AI task history");root.querySelector(".ai-conversation").insertBefore(taskFeed,log);
+  const taskFeed=document.createElement("section");taskFeed.className="ai-task-feed";taskFeed.setAttribute("aria-label","AI task history");root.querySelector(".ai-workspace-body").append(taskFeed);
   const historyKey="offtune-ai-tasks-"+String(state.user?.id||"workspace");
   let taskHistory=[];try{taskHistory=JSON.parse(sessionStorage.getItem(historyKey)||"[]");if(!Array.isArray(taskHistory))taskHistory=[];}catch(_){taskHistory=[];}
   taskHistory=taskHistory.slice(0,8).map(item=>item.phase==="saving"?{...item,phase:"unknown",detail:"The page closed before the save could be verified. Check the workspace before retrying."}:item.phase==="review"?{...item,phase:"unknown",detail:"This earlier task has no recorded completion. Check the workspace."}:item);
@@ -1713,6 +1713,26 @@ async function openAIAssistant(){
     taskFeed.append(list);
   };
   renderTaskFeed();
+  const dockForTask=()=>{
+    const modal=root.querySelector(".ai-workspace");
+    if(modal?.classList.contains("is-live-mini"))return;
+    modal?.classList.add("is-task-docked");
+    root.querySelector("[data-ai-expand]")?.classList.remove("hidden");
+  };
+  root.querySelector("[data-ai-expand]")?.addEventListener("click",()=>{
+    root.querySelector(".ai-workspace")?.classList.remove("is-task-docked");
+    root.querySelector("[data-ai-expand]")?.classList.add("hidden");
+  });
+  const menuForCommand=(input)=>{
+    const value=String(input||"").trim().toLowerCase().replace(/[?.!]+$/,"");
+    const isOpen=/^(?:please\s+)?(?:open|go to|navigate to)\b/.test(value)||/(?:খুলো|খুলে দাও|ওপেন করো|ওপেন করে দাও)/u.test(value);
+    if(!isOpen||value.length>95)return null;
+    const aliases={overview:["overview","ওভারভিউ"],targets:["targets","target","টার্গেট"],collections:["finance desk","finance","ফাইন্যান্স"],followup:["follow-up","follow up","ফলো আপ"],products:["products","product","প্রোডাক্ট"],incentives:["incentives","incentive","ইনসেনটিভ"],invoices:["invoices","invoice","ইনভয়েস"],team:["team access","team","টিম"],reports:["reports","report","রিপোর্ট"],batches:["batches","batch","ব্যাচ"],analytics:["course analytics","analytics","অ্যানালিটিক্স"],messages:["messages","message","মেসেজ"],expenses:["expenses","expense","এক্সপেন্স"],settings:["settings","setting","সেটিংস"]};
+    for(const [id,names] of Object.entries(aliases)){
+      if(names.some(name=>value.includes(name)))return navItems().find(item=>item.id===id)||null;
+    }
+    return null;
+  };
   const showActivity=(phase,title,detail="")=>{
     activity.classList.remove("hidden");activity.dataset.phase=phase;activity.replaceChildren();
     const mark=document.createElement("span");mark.className="ai-activity-mark";mark.textContent=phase==="done"?"✓":phase==="failed"?"!":phase==="saving"?"↻":"•";
@@ -1853,6 +1873,7 @@ async function openAIAssistant(){
     setLiveMiniMode(true);
     if(state.page!==section)await navigate(section);
     if(state.page!==section||$("#content .notice.error"))throw new Error("The workspace section did not finish opening.");
+    aiSegment=section;workspaceContextPromise=null;const pageTag=root.querySelector(".ai-context-page");if(pageTag)pageTag.textContent=item.label;
     if(form){await state.commonPromise;form[1]();if(!$("#modal-root")?.textContent?.trim())throw new Error("The form did not open.");}
     const detail=form?"Opened the new "+formName+" form. Tell me what to enter next.":"Opened "+item.label+". Tell me the next step.";
     showActivity("done",form?"Workspace form opened":"Workspace section opened",detail);
@@ -2167,19 +2188,47 @@ async function openAIAssistant(){
     messages.push({role:"user",content:text});
     log.insertAdjacentHTML("beforeend",`<article class="ai-message user"><b>You</b><p>${esc(text)}</p></article>`);
     input.value="";button.disabled=true;input.disabled=true;log.insertAdjacentHTML("beforeend",`<article class="ai-message assistant ai-thinking"><b>OFFTune Dex AI</b><p>Thinking…</p></article>`);log.scrollTop=log.scrollHeight;
+    const directMenu=menuForCommand(text);
+    let openedMenu=false;
+    showActivity("saving",directMenu?"Opening "+directMenu.label:"Understanding your request",directMenu?"Moving to the requested workspace area.":"Checking your request and available workspace context.");
     try{
-      const response=await post("/api/ai/chat",{messages:messages.slice(-10),workspace_context:shareWorkspaceData?await getWorkspaceContext(true):{},external_ai_consent:true,segment:aiSegment,provider:providerPicker?.value||status.provider,model:modelPicker?.value.trim()||status.model});
-      const answer=response.proposal?(validateAiProposal(response.proposal)?"More details are needed before I can prepare this change. Nothing has been saved.":"This change is ready for your review. Nothing has been saved yet."):response.answer;
+      let response;
+      if(directMenu){
+        const permission=directMenu.id==="my-goals"?"targets":directMenu.id;
+        if(state.user?.role!=="owner"&&directMenu.id!=="overview"&&!(state.user?.permissions||[]).includes(permission))throw new Error("This workspace section is not available to your account.");
+        dockForTask();
+        await navigate(directMenu.id);
+        if(state.page!==directMenu.id||$("#content .notice.error"))throw new Error("The workspace section could not open.");
+        aiSegment=directMenu.id;workspaceContextPromise=null;const pageTag=root.querySelector(".ai-context-page");if(pageTag)pageTag.textContent=directMenu.label;
+        showActivity("done",directMenu.label+" opened","The workspace is visible beside this conversation.");openedMenu=true;
+        response={answer:"Opened "+directMenu.label+". Tell me what you want to do here.",model:"Workspace",proposal:null};
+      }else{
+        response=await post("/api/ai/chat",{messages:messages.slice(-10),workspace_context:shareWorkspaceData?await getWorkspaceContext(true):{},external_ai_consent:true,segment:aiSegment,provider:providerPicker?.value||status.provider,model:modelPicker?.value.trim()||status.model});
+      }
+      if(response.proposal?.operation==="open_section"){
+        const requested=String(response.proposal.payload?.section||"").toLowerCase();
+        const item=navItems().find(entry=>entry.id===requested);
+        const permission=requested==="my-goals"?"targets":requested;
+        if(!item||state.user?.role!=="owner"&&requested!=="overview"&&!(state.user?.permissions||[]).includes(permission))throw new Error("This workspace section is not available to your account.");
+        dockForTask();
+        await navigate(requested);
+        if(state.page!==requested||$("#content .notice.error"))throw new Error("The workspace section could not open.");
+        aiSegment=requested;workspaceContextPromise=null;const pageTag=root.querySelector(".ai-context-page");if(pageTag)pageTag.textContent=item.label;
+        showActivity("done",item.label+" opened","The workspace is visible beside this conversation.");openedMenu=true;
+        response={answer:"Opened "+item.label+". Tell me what you want to do here.",model:"Workspace",proposal:null};
+      }
+      const answer=response.proposal?response.answer+"\n\nThe change is ready for review; nothing has been saved yet.":response.answer;
       messages.push({role:"assistant",content:answer});
       log.querySelector(".ai-thinking")?.remove();
       log.insertAdjacentHTML("beforeend",`<article class="ai-message assistant"><b>OFFTune Dex AI · ${esc(response.model)}</b><div class="ai-answer">${renderAIAnswer(answer)}</div></article>`);
-      if(response.proposal)showProposal(response.proposal);
-      else if(/\b(?:record|save|add|create|update|change|delete|assign|approve|send|sell|void|cancel|archive|remove|edit|pay|complete|set)\b|(?:করো|করে দাও|করুন|দাও|দিন|রেকর্ড|তৈরি|আপডেট|ডিলিট|মুছ|বাতিল|অ্যাসাইন|বরাদ্দ)/iu.test(text)){
+      if(response.proposal){showProposal(response.proposal);dockForTask();}
+      else if(!openedMenu && /\b(?:record|save|add|create|update|change|delete|assign|approve|send|sell|void|cancel|archive|remove|edit|pay|complete|set)\b|(?:করো|করে দাও|করুন|দাও|দিন|রেকর্ড|তৈরি|আপডেট|ডিলিট|মুছ|বাতিল|অ্যাসাইন|বরাদ্দ)/iu.test(text)){
         const notice="The AI answered, but did not prepare a workspace action. Nothing was saved.";
         showActivity("failed","No change submitted",notice);
         const item=document.createElement("article");item.className="ai-message assistant ai-error";const heading=document.createElement("b");heading.textContent="No change submitted";const line=document.createElement("p");line.textContent=notice;item.append(heading,line);log.append(item);
-      }
+      }else if(!openedMenu){showActivity("done","Answer ready","Replied to your question. No workspace changes were made.");}
     }catch(error){
+      showActivity("failed","Request did not finish",String(error.message||"Please try again").slice(0,180));
       messages.pop();log.querySelector(".ai-thinking")?.remove();
       log.insertAdjacentHTML("beforeend",`<article class="ai-message assistant ai-error"><b>Could not get an answer</b><p>${esc(error.message)}</p></article>`);
     }finally{button.disabled=false;input.disabled=false;input.focus();log.scrollTop=log.scrollHeight;}
