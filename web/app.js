@@ -1710,6 +1710,13 @@ async function openAIAssistant(){
     head.append(label,count);taskFeed.append(head);
     const list=document.createElement("div");list.className="ai-task-feed-list";
     for(const task of taskHistory){const row=document.createElement("article");row.className="ai-task-row";row.dataset.phase=task.phase;const icon=document.createElement("span");icon.className="ai-task-row-icon";icon.textContent=task.phase==="done"?"✓":task.phase==="failed"?"!":task.phase==="unknown"?"?":task.phase==="saving"?"↻":"•";const copy=document.createElement("div");const title=document.createElement("b");title.textContent=task.title;const detail=document.createElement("p");detail.textContent=task.detail||"";copy.append(title,detail);if(Array.isArray(task.steps)&&task.steps.length){const steps=document.createElement("ol");steps.className="ai-task-steps";for(const step of task.steps){const item=document.createElement("li");item.dataset.phase=step.phase;item.textContent=step.title;steps.append(item);}copy.append(steps);}const clock=document.createElement("time");clock.textContent=new Date(task.at).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});row.append(icon,copy,clock);list.append(row);}
+    if(!taskHistory.length){
+      const empty=document.createElement("div");empty.className="ai-task-empty";
+      const glyph=document.createElement("span");glyph.textContent="↗";
+      const title=document.createElement("strong");title.textContent="Your work, in view";
+      const hint=document.createElement("p");hint.textContent="Ask Dex to open an area or prepare a change. Every step and result will appear here.";
+      empty.append(glyph,title,hint);list.append(empty);
+    }
     taskFeed.append(list);
   };
   renderTaskFeed();
