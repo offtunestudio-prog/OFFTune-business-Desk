@@ -75,15 +75,20 @@ async function fillForm(args,say,heard){
   return {status:done.length?"written":"nothing_written",written:done,...(problems.length?{problems}:{}),form:formState(done),saved:false};
 }
 /* Saving needs the person's own words: a clear "save" or "record", or a short yes. */
-const SAVE_WORDS=new Set("save record submit confirm done korlam koredao kordo সেভ রেকর্ড সাবমিট কনফার্ম सेव रिकॉर्ड सबमिट कन्फर्म".normalize("NFC").split(" "));
-function saidSave(text){const w=wordsOf(text).slice(-14),no=w.some(x=>V_NO.has(x)&&!["cancel"].includes(x));return !no&&(w.some(x=>SAVE_WORDS.has(x))||w.length<7&&w.some(x=>V_YES.has(x)));}
-async function submitForm(heard,say){
+const SAVE_STEMS="save sev seve seiv rekord record recod submit sabmit confirm konfarm done entry joma jama likhe rakho rekhe add সেভ সেইভ সেব সেফ রেকর্ড রেকড সাবমিট কনফার্ম ডান এন্ট্রি জমা রাখো রেখে অ্যাড এড যোগ ফাইনাল सेव रिकॉर्ड रेकॉर्ड रिकार्ड सबमिट कन्फर्म जमा डन".normalize("NFC").split(" ");
+function saidSave(text){
+  const w=wordsOf(softNo(text)).slice(-24),at=w.findLastIndex(x=>SAVE_STEMS.some(k=>x.startsWith(k)));
+  if(at<0)return w.length>0&&w.length<9&&clearYes(text);
+  return !w.slice(at+1,at+4).some(x=>V_NO.has(x))&&!w.slice(Math.max(0,at-2),at).some(x=>["dont","don","not","mat","no","na","না","मत"].includes(x));
+}
+async function submitForm(heard,say,told=""){
   const f=formNow(),b=f&&$("button[type=submit]",f);if(!b)return {status:"no_form",message:"No form is open to save."};
-  for(let i=0;i<12&&!saidSave(heard());i++)await new Promise(r=>setTimeout(r,100));                        // the transcript can arrive just after the tool call
-  if(!saidSave(heard()))return {status:"not_clear",message:"Not saved. The app did not hear a clear 'save' or 'record it'. Ask once more, or the user can press the button."};
+  const agreed=()=>saidSave(heard())||heard().trim().length>1&&!saidNo(heard())&&saidSave(told);
+  for(let i=0;i<15&&!agreed();i++)await new Promise(r=>setTimeout(r,100));                                  // the transcript can arrive just after the tool call
+  if(!agreed())return {status:"not_clear",message:"Not saved yet. The app did not hear 'save' or 'record it'. Ask once more in a few words, or the user can press the button."};
   if(!f.checkValidity()){const bad=formFields().filter(x=>!x.c.checkValidity());bad[0]?.c.closest("details")?.setAttribute("open","");bad.forEach(x=>glow(x.c,"ai-miss"));return {status:"not_saved",still_needed:bad.map(x=>`${x.label}: ${x.c.validationMessage}`)};}
   const title=$("#modal-root h2")?.textContent||"form",note=$("#toast");if(note){note.textContent="";note.classList.remove("error");}glow(b,"ai-hit");b.click();
-  for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,100));const t=$("#toast"),msg=t?.textContent||"";if(formNow()!==f){await new Promise(r=>setTimeout(r,350));say({label:`Saved: ${title}`});return {status:"saved",message:$("#toast")?.textContent||"Saved"};}if(msg&&t.classList.contains("error")){say({label:msg,ok:false});return {status:"not_saved",message:msg};}}
+  for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,100));const t=$("#toast"),msg=t?.firstChild?.textContent||"";if(formNow()!==f){await new Promise(r=>setTimeout(r,350));say({label:`Saved: ${title}`});return {status:"saved",message:$("#toast")?.firstChild?.textContent.trim()||"Saved",can_undo:true};}if(msg&&t.classList.contains("error")){say({label:msg,ok:false});return {status:"not_saved",message:msg};}}
   return {status:"unknown",message:"The app is still saving. Check the screen."};
 }
 const seen=n=>n.offsetParent!==null&&!n.closest("[hidden],.hidden,[aria-hidden=true],#dex,#voice-pill,#party");
@@ -101,7 +106,7 @@ async function pressButton(label,heard,say){
   if(!hit)return {status:"not_found",message:"No button with those words is on screen.",can_press:[...new Set(L.map(x=>wordsOn(x.n).slice(0,60)))].slice(0,45)};
   const name=wordsOn(hit.n).slice(0,60);
   if(hit.n.type==="submit"&&hit.n.closest("#modal-form")&&!RISKY.test(name))return submitForm(heard,say);
-  if(RISKY.test(name)||hit.n.type==="submit"){for(let i=0;i<10&&!clearYes(heard(),"delete_customer");i++)await new Promise(r=>setTimeout(r,100));if(!clearYes(heard(),"delete_customer"))return {status:"needs_yes",message:`"${name}" can remove something. Ask the user to say 'yes, delete' or press it themselves.`};}
+  if(RISKY.test(name)||hit.n.type==="submit"){for(let i=0;i<10&&!clearYes(heard());i++)await new Promise(r=>setTimeout(r,100));if(!clearYes(heard()))return {status:"needs_yes",message:`"${name}" can remove something. Say what it will do and ask for a yes.`};}
   hit.n.scrollIntoView({block:"center"});glow(hit.n,"ai-hit");await new Promise(r=>setTimeout(r,prefs.motion?230:0));
   const before=state.page;hit.n.click();await new Promise(r=>setTimeout(r,450));say({label:`Pressed ${name}`});
   return {status:"done",pressed:name,page:NAV_META[state.page]?.[0]||state.page,...(state.page!==before?{moved:true}:{}),...(formNow()?{form:formState()}:{}),note:"Use read_screen to see the result."};
@@ -109,7 +114,7 @@ async function pressButton(label,heard,say){
 /* One door for both kinds of chat. `heard` gives the person's latest words; `say` draws a step. */
 async function handsTool(name,args,heard,say){
   if(name==="fill_form")return fillForm(args,say,heard);
-  if(name==="submit_form")return submitForm(heard,say);
+  if(name==="submit_form")return submitForm(heard,say,args.heard);
   if(name==="read_screen"){say({label:"Read the screen"});return readScreen();}
   if(name==="press")return pressButton(args.label,heard,say);
   return {status:"error",message:"Unknown action"};

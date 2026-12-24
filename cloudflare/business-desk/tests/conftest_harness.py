@@ -125,7 +125,8 @@ class FakeD1:
             out = []
             for st in statements:
                 cur = st._exec()
-                out.append({"meta": {"last_row_id": cur.lastrowid, "changes": cur.rowcount}})
+                rows = [dict(x) for x in cur.fetchall()] if cur.description else []
+                out.append({"results": rows, "meta": {"last_row_id": cur.lastrowid, "changes": cur.rowcount}})
             self.conn.execute("RELEASE batch")
             self.conn.commit()
             return out

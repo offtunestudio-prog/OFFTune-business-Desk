@@ -21,6 +21,7 @@ const ICONS={
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3.500v2.200M12 18.300v2.200M3.5 12h2.200M18.3 12h2.200M6 6l1.5 1.500M16.5 16.5 18 18M18 6l-1.5 1.500M7.5 16.5 6 18"/>',
   users:'<circle cx="12" cy="8" r="3.3"/><path d="M5 19.500a7 7 0 0 1 14 0"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',
+  undo:'<path d="M9 7H15a5 5 0 0 1 0 10H8"/><path d="M12 3 8 7l4 4"/>',
   music:'<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>',
   check:'<path d="m5 12.5 4.5 4.500L19 7.5"/>',left:'<path d="m14.5 6-6 6 6 6"/>',right:'<path d="m9.5 6 6 6-6 6"/>',
   mic:'<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.5 6.5 0 0 0 13 0M12 18v3"/>',

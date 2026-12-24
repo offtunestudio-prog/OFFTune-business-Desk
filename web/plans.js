@@ -68,6 +68,7 @@ document.addEventListener("change",e=>{const i=e.target;if(!i.matches?.("[data-p
 /* ---------- Recording a sale: the whole payment plan in view ---------- */
 const saleEmis=()=>$$("#modal-form [data-emi]").map(r=>({due_date:$("input[type=date]",r).value,amount:num($("input[type=number]",r).value)}));
 {const base=openSale;openSale=function(preset={}){
+  if(!(state.products||[]).some(x=>x.active&&x.price_set)){openModal("Add a course first",`<p>A sale needs a course with a price. ${isOwner()?"Add one, then record the sale.":"Ask the owner to add one."}</p>${isOwner()?`<div class="row">${act("Add a course","new-product","p","plus")}</div>`:""}`);return;}
   base();const f=$("#modal-form");if(!f?.elements.installment_count)return;const E=f.elements,moreGrid=$("details.more .form-grid",f),emi=E.installment_count.closest("label"),box=$("#emi-date-preview",f);
   /* Admission fee is part of nearly every sale, so it sits with the booking. */
   const adm=["admission_fee","admission_paid","admission_method","admission_paid_on","admission_due_date"].map(n=>E[n].closest("label"));adm.forEach(l=>emi.before(l));$("details.more>summary",f).textContent="More options: discount, dates, notes";

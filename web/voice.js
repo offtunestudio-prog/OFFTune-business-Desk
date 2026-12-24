@@ -172,8 +172,8 @@ async function liveTool(name,args){
   voiceStep(r.step);voice.heard="";
   const p=r.proposal,saved=new Promise(done=>{dex.queue=[{...p,done}];});
   await nextProposal();
-  if(prefs.dex.auto&&SAFE_OPS.has(p.operation)){const x=await saved;return x.ok?{status:"saved",...x.info}:{status:"error",message:x.error+" Nothing was saved."};}
-  return {status:"needs_yes",message:DELETE_OPS.has(p.operation)?"Not saved. Say what will be deleted and ask the user to say 'yes, delete'.":"Not saved. Say the change in one short sentence and ask for a yes."};
+  if(prefs.dex.auto&&SAFE_OPS.has(p.operation)){const x=await saved;return x.ok?{status:"saved",can_undo:true,...x.info}:{status:"error",message:x.error+" Nothing was saved."};}
+  return {status:"needs_yes",message:"Not saved. Say the change in one short sentence and ask for a yes."};
 }
 async function screenTool(a,draw=voiceStep){
   const say=label=>draw({type:"ui",label,ok:true,ui:{}});
@@ -183,23 +183,29 @@ async function screenTool(a,draw=voiceStep){
   if(planner.dirty())return {status:"blocked",message:"There are target changes on screen that are not saved. Ask the user to save or discard them first."};
   if(a.action==="go_back"){history.back();say("Went back");return {status:"done"};}
   if(a.action==="open_section"){const id=a.section==="targets"&&isEmployee()?"my-goals":a.section;if(!navItems().some(n=>n.id===id))return {status:"not_allowed",message:"This section is not open for this person's account."};$("#modal-root").innerHTML="";await navigate(id);say(`Opened ${NAV_META[id][0]}`);return {status:"done",now_open:NAV_META[id][0]};}
+  if(a.action==="open_form"&&a.form==="sale"&&!(state.products||[]).some(p=>p.active&&p.price_set))return {status:"needs_course",message:isOwner()?"No course is on sale yet, so a sale cannot be recorded. Offer to add one now: ask its name and price, call propose_action add_product, then open the sale form again.":"No course is on sale yet. Only the owner can add one."};
   if(a.action==="open_form"){const f=FORMS[a.form];if(!f||!navItems().some(n=>n.id===f[2]))return {status:"not_allowed",message:"This form is not open for this person's account."};await openForm(a.form);await new Promise(r=>setTimeout(r,60));const ok=!!$("#modal-form");if(ok)say(`Opened the new ${a.form==="team"?"team member":a.form} form`);return ok?{status:"done",message:"The form is open on screen. Write each detail with fill_form as the user says it. Nothing is saved yet.",form:formState()}:{status:"error",message:"The form did not open."};}
   if(a.action==="open_student"){if(!a.customer_id)return {status:"error",message:"Find the student's customer_id first."};await openStudentProfile(Number(a.customer_id));const ok=!!$("#modal-root .modal");if(ok)say(`Opened ${$("#modal-root h2")?.textContent||"the student"}`);return {status:ok?"done":"error"};}
   return {status:"error",message:"Unknown screen action."};
 }
-/* A change is saved by voice only when the person's own words, as heard since the card appeared, contain a clear yes.
-   Deleting also needs the word delete, so a stray "yes" in the room cannot remove anything. */
-const DELETE_OPS=new Set(["void_sale","delete_invoice","delete_target","delete_period_target","delete_expense","remove_batch","delete_customer","delete_team_designation"]);
+/* A change is saved by voice only after the person agrees in their own words. Deletes work the same way, because every one can be undone. */
 const V_YES=new Set("ha haa haan han hya hyan hyaa ji jee yes yeah yep ok okay sure confirm approve save koro kore karo kar correct right thik হ্যাঁ হ্যা হা হাঁ হুম জি করো করে করুন কর সেভ ঠিক ওকে ইয়েস ইয়েস কনফার্ম हाँ हां हा जी करो कर करें सेव ठीक ओके यस कन्फर्म".normalize("NFC").split(" "));
 const V_NO=new Set("no nope na naa not dont don't cancel stop wait nahi nahin mat thak thaak bad না নয় নয় বাতিল থাক থামো দাঁড়াও দাঁড়াও ক্যানসেল ক্যান্সেল नहीं नही मत रुको रद्द कैंसल".normalize("NFC").split(" "));
 const V_DEL=new Set("delete remove cancel erase muche mucho moche ডিলিট মুছে মুছো মোছো মুছুন রিমুভ বাতিল ক্যানসেল ক্যান্সেল डिलीट हटाओ हटा मिटा रद्द कैंसल".normalize("NFC").split(" "));
-function clearYes(text,op){const w=wordsOf(String(text).replace(/['’]/g,"")),del=DELETE_OPS.has(op),no=w.some(x=>V_NO.has(x)&&!(del&&V_DEL.has(x)));return w.length>0&&w.length<=16&&!no&&(del?w.some(x=>V_DEL.has(x))&&w.some(x=>V_YES.has(x)):w.some(x=>V_YES.has(x)));}
+/* "Do it na", "nothing else, save" and the like contain a no-word without meaning no. */
+const softNo=t=>String(t||"").toLowerCase().normalize("NFC").replace(/ৰ/g,"র").replace(/['’]/g,"").replace(/আর কিছু (লাগবে |নেই |বলার )?(না|নেই)?|ar kichu (lagbe |nei )?(na|nei)?|aur kuch (nahi|nahin)|nothing else|no more|no problem|(দাও|দিন|dao|din) (না|na)(?=$|[\s,.!?])/gu,m=>/^(দাও|দিন|dao|din)/.test(m)?m.split(" ")[0]:" ");
+/* "Batil koro" alone means drop this change; "hyan, batil koro" agrees to cancel the sale. */
+const CLEAR_YES=new Set("ha haa haan han hya hyan hyaa ji jee yes yeah yep হ্যাঁ হ্যা হা হাঁ হুম জি हाँ हां जी".normalize("NFC").split(" "));
+const saidNo=t=>{const w=wordsOf(softNo(t)),sure=w.some(x=>CLEAR_YES.has(x));return w.some(x=>V_NO.has(x)&&!(sure&&V_DEL.has(x)));};
+function clearYes(text){const w=wordsOf(softNo(text));return w.length>0&&w.length<=24&&!saidNo(text)&&w.some(x=>V_YES.has(x)||V_DEL.has(x));}
 async function answerTool(a){
   const w=dex.wait;if(!w)return {status:"nothing_waiting",message:"No change is waiting. If the user wants one, propose it first."};
   if(a.decision!=="approve"){dexCancel(true);return {status:"cancelled",message:"Nothing was changed."};}
-  for(let i=0;i<12&&!clearYes(voice.heard,w.p.operation);i++)await new Promise(r=>setTimeout(r,100));   // the transcript can arrive just after the tool call
+  /* Google's transcript can come late, or in another spelling. The model's own hearing counts too, as long as the person really spoke and said nothing like no. */
+  const agreed=()=>clearYes(voice.heard)||voice.heard.trim().length>1&&!saidNo(voice.heard)&&clearYes(a.heard);
+  for(let i=0;i<15&&!agreed();i++)await new Promise(r=>setTimeout(r,100));
   if(dex.wait!==w)return {status:"already_answered"};
-  if(!clearYes(voice.heard,w.p.operation)){voice.heard="";return {status:"not_clear",message:DELETE_OPS.has(w.p.operation)?"Not saved. The app did not hear 'yes, delete'. Ask the user to say it once more, or press the button.":"Not saved. The app did not hear a clear yes. Ask once more."};}
+  if(!agreed()){voice.heard="";return {status:"not_clear",message:"Not saved. The app did not hear a yes. Ask once more in a few words, or the user can press Yes on screen."};}
   const r=await dexApprove(true);return r.ok?{status:"saved",...r.info}:{status:"error",message:r.error+" Nothing was saved."};
 }
 
@@ -236,9 +242,9 @@ async function startTalk(){
     talkWord("Listening");dexState("Listening","listen");const text=await hearOnce(run);if(run!==talk.run)return;
     if(!text){if(++quiet>1){note="I stopped listening because it was quiet. Press the microphone to talk again.";break;}continue;}
     quiet=0;talkWord("Working");let reply="";const w=dex.wait;
-    if(w&&clearYes(text,w.p.operation)){addTo(`<div class="me">${esc(text)}</div>`);const r=await dexApprove();reply=r?.ok?"হয়ে গেছে।":"সেভ হয়নি। স্ক্রিনে কারণটা দেখুন।";}
+    if(w&&clearYes(text)){addTo(`<div class="me">${esc(text)}</div>`);const r=await dexApprove();reply=r?.ok?"হয়ে গেছে।":"সেভ হয়নি। স্ক্রিনে কারণটা দেখুন।";}
     else if(w&&NO.test(text)){addTo(`<div class="me">${esc(text)}</div>`);await dexCancel();reply="বাতিল করলাম।";}
-    else if(w&&YES.test(text))reply=DELETE_OPS.has(w.p.operation)?"মুছতে হলে বলুন, হ্যাঁ ডিলিট।":"আর একবার হ্যাঁ বলুন।";
+    else if(w&&YES.test(text))reply="আর একবার হ্যাঁ বলুন।";
     else{const before=$$("#dex .ai").length;await dexAsk(text);if(run!==talk.run)return;if($$("#dex .ai").length>before)reply=$$("#dex .ai").at(-1).innerText;}
     if(run!==talk.run)return;if(dex.wait&&dex.wait!==w)reply=(reply?reply+" ":"")+"এটা সেভ করব?";
     if(reply){talkWord("Speaking");await sayAloud(reply,run);}
