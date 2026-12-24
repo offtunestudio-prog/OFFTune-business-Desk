@@ -6675,15 +6675,28 @@ async def _agent_candidates(request, segment, requested_provider, requested_mode
     return out
 
 
+def _from_js(raw):
+    """The binding may hand back a Python dict, a JavaScript object or JSON text, depending on the runtime version."""
+    if hasattr(raw, "to_py") and not isinstance(raw, (dict, list, str)):
+        raw = raw.to_py()
+    if isinstance(raw, (str, bytes)):
+        return json.loads(raw)
+    if not isinstance(raw, dict):
+        raw = json.loads(str(JsJSON.stringify(raw)))
+    return json.loads(json.dumps(raw, default=lambda v: v.to_py() if hasattr(v, "to_py") else str(v)))
+
+
 async def _built_in_call(candidate, messages, tools):
     """Cloudflare Workers AI through the Worker's own binding. Older models answer without the usual 'choices' wrapper."""
     clean = [{**m, "content": m.get("content") or ""} for m in messages]
-    payload = {"messages": clean, "tools": tools, "tool_choice": "auto", "max_tokens": 2500, "temperature": 0.2}
+    payload = {"messages": clean, "tools": tools, "tool_choice": "auto", "max_completion_tokens": 4000, "temperature": 0.2}
+    if "glm" in candidate["model"]:  # answer straight away; long thinking uses up the free allowance
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
 
     async def ask():
         return await candidate["ai"].run(candidate["model"], JsJSON.parse(json.dumps(payload)))
     raw = await asyncio.wait_for(ask(), timeout=45)
-    data = json.loads(str(JsJSON.stringify(raw)))
+    data = _from_js(raw)
     data = data.get("result") if isinstance(data.get("result"), dict) else data
     if data.get("choices"):
         message = data["choices"][0].get("message") or {}
@@ -6696,8 +6709,11 @@ async def _built_in_call(candidate, messages, tools):
         calls.append({"id": str(call.get("id") or f"call_{i}"), "type": "function",
                       "function": {"name": str(fn.get("name") or ""), "arguments": args if isinstance(args, str) else json.dumps(args or {})}})
     content = message.get("content")
+    if isinstance(content, list):
+        content = "".join(str(part.get("text") or "") for part in content if isinstance(part, dict))
     if not calls and not str(content or "").strip():
-        raise RuntimeError("gave an empty answer")
+        ended = (data.get("choices") or [{}])[0].get("finish_reason") or "no reason"
+        raise RuntimeError(f"gave an empty answer ({type(raw).__name__}; {', '.join(sorted(data))[:60]}; {ended})")
     return {"content": content, "tool_calls": calls}
 
 
