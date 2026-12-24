@@ -127,7 +127,7 @@ loadCommon=async function(){
 
 /* ---------- Menu ---------- */
 const NAV_GROUPS=[["",["overview"]],["Money",["collections","followup","invoices","expenses"]],["Team",["targets","my-goals","incentives","team"]],["Courses",["my-students","products","batches","analytics"]],["",["reports","messages","settings"]]];
-const NAV_META={overview:["Home","home"],collections:["Finance","money"],followup:["Follow-up","phone"],invoices:["Invoices","bill"],expenses:["Expenses","out"],targets:["Targets","target"],"my-goals":["My goals","target"],incentives:["Incentives","spark"],team:["Team","team"],"my-students":["My students","users"],products:["Products","box"],batches:["Batches","cal"],analytics:["Courses","chart"],reports:["Reports","report"],messages:["Messages","mail"],settings:["Settings","gear"]};
+const NAV_META={overview:["Home","home"],collections:["Finance","money"],followup:["Outstanding","phone"],invoices:["Invoices","bill"],expenses:["Expenses","out"],targets:["Targets","target"],"my-goals":["My goals","target"],incentives:["Incentives","spark"],team:["Team","team"],"my-students":["My students","users"],products:["Products","box"],batches:["Batches","cal"],analytics:["Courses","chart"],reports:["Reports","report"],messages:["Messages","mail"],settings:["Settings","gear"]};
 navItems=function(){
   const role=state.user?.role,skip=role==="employee"?["targets","team","settings","expenses"]:role==="manager"?["my-goals","my-students","settings"]:["my-goals","my-students"];
   return NAV_GROUPS.flatMap(g=>g[1]).filter(id=>!skip.includes(id)&&allowed(id)).map(id=>({id,label:NAV_META[id][0],icon:NAV_META[id][1]}));

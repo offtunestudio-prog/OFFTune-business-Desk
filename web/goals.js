@@ -170,7 +170,7 @@ function editPage(t,products){
 function editMath(){
   const e=goal.edit,t=state.goal;if(!e||!t||!$("[data-g-line]"))return;const now=today(),total=editTotal(),done=editDone(t),left=Math.max(0,total-done),planned=allDays(t).filter(d=>d.date>=now).reduce((n,d)=>n+Math.max(0,(e.days[d.date]||0)-(d.date===now?d.completed:0)),0);
   $("[data-g-total]").textContent=total;t.weeks.forEach((w,i)=>{const n=$(`[data-gw="${i}"]`);if(n&&n!==document.activeElement)n.value=w.days.reduce((x,d)=>x+(e.days[d.date]||0),0);});
-  const gap=left-planned,inc=(state.products||[]).reduce((n,p)=>n+(e.courses[p.id]||0)*num(p.price)*(t.person.role==="manager"?num(p.commission_rate):Math.min(num(state.incentiveRules?.rep_rate??2),num(p.commission_rate)))/100,0);
+  const gap=left-planned,inc=(state.products||[]).reduce((n,p)=>n+(e.courses[p.id]||0)*num(p.price)*num(t.person.role==="manager"||!t.manager_id?p.commission_rate:p.seller_rate)/100,0);
   $("[data-g-line]").innerHTML=`<b>${total}</b> this month${done?`, ${done} done`:""} · <b class="${gap?"chg":""}">${planned}</b> still to come${inc&&(isOwner()||canViewData("team-incentives"))?` · ${inr(Math.round(inc))} incentive`:""}`;
   const worth=(state.products||[]).reduce((n,p)=>n+(e.courses[p.id]||0)*num(p.price),0);if(worth&&isOwner())$("[data-g-line]").insertAdjacentHTML("beforeend",` · <b>${inr(worth)}</b> tentative income`);const h=$("[data-g-hint]");h.className="ghint "+(gap?"warn":"ok");h.textContent=!total?"Choose the number of sales, or type into the days.":gap>0?`${plural(gap,"sale")} not placed on a day yet.`:gap<0?`${-gap} more than the month goal.`:"Every sale has a day.";
   $$("[data-gd]").forEach(i=>i.closest(".dc").classList.toggle("has",num(i.value)>0));

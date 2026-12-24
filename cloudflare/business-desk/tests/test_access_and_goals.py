@@ -193,12 +193,12 @@ def test_own_goal_and_tentative_income(workspace):
     assert client.post("/api/targets/self-goal", headers=headers, json={"month": "2020-01", "courses": []}).status_code == 400
     t = client.get("/api/targets/person?month=2027-01").json()
     course = t["income"]["courses"][0]
-    assert course["per_sale"] == round(price * 0.02) and course["own_goal"] == 15 and t["own_goal"] == 15
-    assert t["income"]["target"] == price * 0.02 * 10 and t["income"]["now"] == 0
+    assert course["per_sale"] == round(price * 0.025) and course["own_goal"] == 15 and t["own_goal"] == 15
+    assert t["income"]["target"] == price * 0.025 * 10 and t["income"]["now"] == 0
     assert "estimated_income" not in t and t["monthly_target"] == 10
     switch(client, manager_mail(db))
     lead = client.get("/api/targets/person?month=2027-01").json()
-    assert lead["income"]["team_target"] == price * 0.03 * 10
+    assert lead["income"]["team_target"] == price * 0.025 * 10
     assert client.get(f"/api/targets/person?user_id={emp}&month=2027-01").json()["own_goal"] == 15
 
 
