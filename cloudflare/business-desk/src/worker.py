@@ -918,7 +918,7 @@ async def record_sale(request: Request):
                     "INSERT INTO installments(order_id,installment_no,due_date,amount_minor) SELECT id,?,?,? FROM orders WHERE order_no=?"
                 ).bind(index + 1, due.isoformat(), amount, temp_no))
         elif count:
-            base, remainder = divmod(emi_balance, count)
+            shares = _share_money(emi_balance, count)
             for index in range(count):
                 month_index = first_due.year * 12 + first_due.month - 1 + index
                 year, month0 = divmod(month_index, 12)
@@ -928,7 +928,7 @@ async def record_sale(request: Request):
                 due = date(year, month, emi_date).isoformat()
                 statements.append(db.prepare(
                     "INSERT INTO installments(order_id,installment_no,due_date,amount_minor) SELECT id,?,?,? FROM orders WHERE order_no=?"
-                ).bind(index + 1, due, base + (1 if index < remainder else 0), temp_no))
+                ).bind(index + 1, due, shares[index], temp_no))
         elif emi_balance:
             statements.append(db.prepare(
                 "INSERT INTO installments(order_id,installment_no,due_date,amount_minor) SELECT id,1,?,? FROM orders WHERE order_no=?"
@@ -1191,6 +1191,16 @@ async def update_installment(request: Request):
     return {"ok": True}
 
 
+def _share_money(minor, count):
+    """Split into whole rupees; any odd rupees go to the first EMIs and odd paise to the last."""
+    unit = 100 if minor >= count * 100 else 1
+    whole, odd = divmod(minor, unit)
+    each, extra = divmod(whole, count)
+    out = [(each + (1 if i < extra else 0)) * unit for i in range(count)]
+    out[-1] += odd
+    return out
+
+
 def _add_months(when, months, day=None):
     index = when.year * 12 + when.month - 1 + months
     year, month = divmod(index, 12)
@@ -1257,9 +1267,8 @@ async def change_payment_plan(request: Request):
                 story = f"skipped, now due on {end_date.isoformat()}"
             else:
                 share = after[:1] if how == "next" else after
-                each, extra = divmod(owed, len(share))
-                for i, r in enumerate(share):
-                    r["amount"] += each + (1 if i < extra else 0)
+                for r, part in zip(share, _share_money(owed, len(share))):
+                    r["amount"] += part
                 step["amount"] = step["paid"]
                 story = "added to the next EMI" if how == "next" else "shared over the EMIs that are left"
         elif action == "count":
@@ -1273,12 +1282,12 @@ async def change_payment_plan(request: Request):
             if not owed:
                 raise ValueError("There is nothing left to split")
             begin = date.fromisoformat(str(data["first_due_date"])[:10]) if data.get("first_due_date") else max([min(r["due"] for r in unpaid), _today()])
-            each, extra = divmod(owed, count)
+            shares = _share_money(owed, count)
             for r in unpaid:
                 r["amount"] = r["paid"]
             spare = [r for r in unpaid if not r["paid"]]
             for i in range(count):
-                amount, due = each + (1 if i < extra else 0), _add_months(begin, i, begin.day)
+                amount, due = shares[i], _add_months(begin, i, begin.day)
                 if i < len(spare):
                     spare[i].update(amount=amount, due=due)
                 else:
@@ -5848,11 +5857,11 @@ def _screen_tools():
         {"type": "function", "function": {"name": "fill_form",
             "description": "Write values into the form that is open on screen, right away, while the user is still giving details. Call it each time the user says one or more details; the user watches them appear. "
                            "Returns every field with its value and what is still needed. Nothing is saved. Sale form fields: customer_name, phone, email, course, batch, quantity, line_discount, employee_id (who sold it), booking_amount, "
-                           "booking_collected (true/false), booking_method, booking_paid_on, admission_fee, admission_paid (true/false), admission_method, admission_due_date, installment_count (0 to 6 monthly EMIs), first_due_date, "
+                           "booking_collected (true only when the user said the money came in), booking_method, booking_paid_on, admission_fee, admission_paid (true only when the user said it was paid), admission_method, admission_due_date, installment_count (0 to 6 monthly EMIs), first_due_date, "
                            "discount_value, discount_mode (amount/percent), enrollment_status (booked/admitted), order_date, course_start_date, notes. Payment form: order_id (student name), amount, paid_on, method, reference, notes. "
                            "Expense form: spent_on, category, description, amount, method. For other forms use the field names that open_form returned.",
             "parameters": {"type": "object", "required": ["fields"], "properties": {"fields": {"type": "array", "items": {"type": "object", "required": ["name", "value"], "properties": {
-                "name": {**text, "description": "Field name"}, "value": {**text, "description": "Dates as YYYY-MM-DD. Emails in full, for example riya.sen@gmail.com. Phone numbers as digits."}}}}}}}},
+                "name": {**text, "description": "Field name"}, "value": {**text, "description": "Dates as YYYY-MM-DD. Emails in full, for example riya.sen@gmail.com. Phone numbers as digits, exactly as said: an Indian mobile number has 10."}}}}}}}},
         {"type": "function", "function": {"name": "submit_form", "description": "Save the form that is open on screen. Call it only when the user has just told you to save, record or confirm it.",
             "parameters": {"type": "object", "properties": {"heard": {**text, "description": "The user's exact words"}}}}},
         {"type": "function", "function": {"name": "read_screen", "description": "Read what is on the screen now: the page, its text, the buttons and tabs that can be pressed, and any open form with its fields.",

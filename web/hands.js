@@ -3,6 +3,8 @@
    and shows every step. Both live voice and typed chat use this file. */
 const HANDS={
   alias:{name:"customer_name",student:"customer_name",student_name:"customer_name",customer:"customer_name",mobile:"phone",number:"phone",phone_number:"phone",mail:"email",email_address:"email",product:"course",course_name:"course",qty:"quantity",discount:"discount_value",booking:"booking_amount",booking_fee:"booking_amount",booking_received:"booking_collected",admission:"admission_fee",admission_received:"admission_paid",emi:"installment_count",emis:"installment_count",emi_count:"installment_count",number_of_emis:"installment_count",months:"installment_count",emi_start:"first_due_date",first_emi_date:"first_due_date",seller:"employee_id",sold_by:"employee_id",status:"enrollment_status",start_date:"course_start_date",date:"order_date",note:"notes",order:"order_id",payment_method:"method",paid_by:"method",transaction:"reference",price:"price"},
+  /* Words that tell us money really arrived. A booking amount alone does not. */
+  paid:"পেয়ে পেলাম পেল দিয়ে দিয়া দিল জমা ক্যাশ নগদ ইউপিআই ব্যাংক কার্ড পেইড পেড রিসিভ হয়েছে হ্যাঁ peye pelam diye dilo joma jama cash upi gpay phonepe bank card cheque paid receiv got yes haan hya hoye দিয়েছে मिल दिया दिए जमा कैश नकद यूपीआई हाँ हां".normalize("NFC").split(" "),
   yes:/^(1|yes|true|ha+n?|received|done|paid|হ্যাঁ|हाँ|हां)$/i,no:/^(0|no|false|na+|not yet|unpaid|না|नहीं)$/i
 };
 const plainText=v=>String(v??"").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();
@@ -46,7 +48,8 @@ async function writeInto(c,v){
   if(prefs.motion&&!document.hidden&&["text","email","tel","textarea"].includes(c.type)&&v.length>1){const wait=Math.min(34,520/v.length);for(let i=1;i<=v.length;i++){c.value=v.slice(0,i);await new Promise(r=>setTimeout(r,wait));}}
   c.value=v;c.dispatchEvent(new Event("input",{bubbles:true}));c.dispatchEvent(new Event("change",{bubbles:true}));
 }
-async function fillForm(args,say){
+const lately=heard=>[...dex.chat.filter(c=>c.role==="user").slice(-3).map(c=>c.content),heard?.()||""].join(" ").toLowerCase().normalize("NFC");
+async function fillForm(args,say,heard){
   if(!formNow())return {status:"no_form",message:"No form is open. Open one first with control_app open_form."};
   const list=(Array.isArray(args.fields)?args.fields:Object.entries(args.fields||{}).map(([name,value])=>({name,value}))).slice(0,30),done=[],problems=[];
   for(const it of list){
@@ -55,9 +58,10 @@ async function fillForm(args,say){
     if(!hit&&/^(course|batch|quantity|line_discount)_\d$/.test(asked)&&$("#add-line")){$("#add-line").click();hit=formFields().find(x=>x.name===asked);}
     if(!hit){problems.push({name:it.name,problem:"This form has no such field right now"});continue;}
     const c=hit.c;
+    if((hit.name==="booking_collected"||hit.name==="admission_paid")&&HANDS.yes.test(String(it.value).trim().split(/[\s,]/)[0])&&c.value!=="true"&&!HANDS.paid.some(w=>lately(heard).includes(w))){problems.push({name:hit.name,problem:"Left as Not yet, because the user has not said this money came in. Ask if it was received, and by cash, UPI or bank."});continue;}
     if(c.type==="checkbox"){c.checked=HANDS.yes.test(String(it.value).trim());c.dispatchEvent(new Event("change",{bubbles:true}));glow(c.closest("label")||c);}
     else if(c.tagName==="SELECT"){const o=pickOption(c,it.value);if(!o){problems.push({name:hit.name,problem:`No choice matches "${it.value}"`,choices:[...c.options].slice(0,25).map(x=>x.textContent.trim())});continue;}await writeInto(c,o.value);}
-    else{const v=cleanValue(c,it.value,hit.name);if(!v&&String(it.value||"").trim()){problems.push({name:hit.name,problem:`"${it.value}" is not a valid ${c.type}`});continue;}await writeInto(c,v);if(v&&!c.checkValidity())problems.push({name:hit.name,problem:c.validationMessage});}
+    else{const v=cleanValue(c,it.value,hit.name);if(!v&&String(it.value||"").trim()){problems.push({name:hit.name,problem:`"${it.value}" is not a valid ${c.type}`});continue;}await writeInto(c,v);if(hit.name==="phone"&&v&&!v.startsWith("+")){const n=v.replace(/^(91(?=\d{10}$)|0(?=\d{10}$))/,"").length;if(n!==10)problems.push({name:"phone",problem:`This has ${n} digits, and a mobile number has 10. Read it back digit by digit and ask the user to say it again.`});}if(v&&!c.checkValidity())problems.push({name:hit.name,problem:c.validationMessage});}
     done.push(hit.name);say({label:`${hit.label}: ${shownValue(c)||"cleared"}`});
   }
   return {status:done.length?"written":"nothing_written",written:done,...(problems.length?{problems}:{}),form:formState(done),saved:false};
@@ -96,7 +100,7 @@ async function pressButton(label,heard,say){
 }
 /* One door for both kinds of chat. `heard` gives the person's latest words; `say` draws a step. */
 async function handsTool(name,args,heard,say){
-  if(name==="fill_form")return fillForm(args,say);
+  if(name==="fill_form")return fillForm(args,say,heard);
   if(name==="submit_form")return submitForm(heard,say);
   if(name==="read_screen"){say({label:"Read the screen"});return readScreen();}
   if(name==="press")return pressButton(args.label,heard,say);

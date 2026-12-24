@@ -6,7 +6,8 @@ const rowKind=i=>Number(i.number)===-1?"booking":Number(i.number)===0?"admission
 const openOf=r=>Math.max(0,Math.round((num(r.amount)-num(r.paid))*100)/100);
 const planRows=no=>(state.installments||[]).filter(i=>i.order_no===no).sort((a,b)=>a.number-b.number).map(i=>({id:i.id,kind:rowKind(i),due:i.due_date,amount:num(i.amount),paid:num(i.paid)}));
 const paise=n=>Math.round(num(n)*100);
-function shareMoney(total,count){const t=paise(total),b=Math.floor(t/count),x=t-b*count;return [...Array(count)].map((_,i)=>(b+(i<x?1:0))/100);}
+/* Whole rupees, so nobody pays ₹1,833.17. The server splits the same way. */
+function shareMoney(total,count){const t=paise(total),u=t<count*100?1:100,r=Math.floor(t/u),b=Math.floor(r/count),x=r-b*count;return [...Array(count)].map((_,i)=>((b+(i<x?1:0))*u+(i===count-1?t-r*u:0))/100);}
 const planPrice=()=>num(plan.order?.price);
 async function openPlan(no){
   if(!state.installments?.length||!state.orders?.length){const [o,i]=await Promise.all([api("/api/orders"),api("/api/installments")]);keep("orders",o);keep("installments",i);}

@@ -48,15 +48,27 @@ def test_session_uses_the_free_live_model_and_hides_the_key(workspace, google): 
     assert r.status_code == 200, r.text
     assert "g-secret-key" not in r.text and google[0]["headers"]["x-goog-api-key"] == "g-secret-key"
     setup = r.json()["setup"]
-    assert setup["model"] == "models/gemini-3.8-live"
+    assert setup["model"] == "models/gemini-4-live"
     declared = {f["name"]: f for f in setup["tools"][0]["functionDeclarations"]}
     assert {"control_app", "find_dues", "propose_action", "answer_change"} <= set(declared)
     assert all(f["behavior"] == "BLOCKING" for f in declared.values())
     assert "payload_json" in declared["propose_action"]["parameters"]["properties"]
-    # Gemini refuses an object that lists no fields.
-    assert "OBJECT" not in json.dumps([f.get("parameters", {}).get("properties", {}) for f in declared.values()])
-    assert start(client, owner, skip_models=["gemini-3.8-live"]).json()["model"] == "gemini-3.8-live-extended-thinking"
-    assert "behavior" not in json.dumps(start(client, owner, skip_models=["gemini-3.8-live"]).json()["setup"]["tools"])
+    # Gemini refuses an object that lists no fields, at any depth.
+    def objects(schema):
+        if schema.get("type") == "OBJECT":
+            yield schema
+        for child in [*schema.get("properties", {}).values(), *([schema["items"]] if "items" in schema else [])]:
+            yield from objects(child)
+    assert all(o.get("properties") for f in declared.values() if "parameters" in f for o in objects(f["parameters"]))
+    assert {"fill_form", "submit_form", "read_screen", "press"} <= set(declared)
+    # When one free model is used up, the next one takes over.
+    order, used = [], []
+    while (r := start(client, owner, skip_models=used)).status_code == 200:
+        used.append(r.json()["model"])
+        order.append(("behavior" in json.dumps(r.json()["setup"]["tools"]), "thinkingConfig" in r.json()["setup"]["generationConfig"]))
+    assert used == ["gemini-4-live", "gemini-live-1", "gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-3.1-flash-live-preview"]
+    assert order == [(True, False), (True, False), (True, False), (False, True), (False, False)]
+    assert r.json()["code"] == "limit"
 
 
 def test_consent_is_required(workspace, google):  # noqa: F811
