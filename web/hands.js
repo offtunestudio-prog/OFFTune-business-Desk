@@ -48,6 +48,9 @@ async function writeInto(c,v){
   if(prefs.motion&&!document.hidden&&["text","email","tel","textarea"].includes(c.type)&&v.length>1){const wait=Math.min(34,520/v.length);for(let i=1;i<=v.length;i++){c.value=v.slice(0,i);await new Promise(r=>setTimeout(r,wait));}}
   c.value=v;c.dispatchEvent(new Event("input",{bubbles:true}));c.dispatchEvent(new Event("change",{bubbles:true}));
 }
+/* "Got it by UPI" must not be saved as cash. */
+const PAY_WORDS={UPI:"upi ইউপিআই gpay phonepe paytm জিপে গুগল পে ফোনপে পেটিএম यूपीआई",Cash:"cash ক্যাশ নগদ nogod कैश नकद","Bank Transfer":"bank neft imps rtgs ব্যাংক ব্যাঙ্ক बैंक",Card:"card কার্ড कार्ड",Cheque:"cheque check চেক चेक"};
+const saidMethod=text=>{const w=" "+plainText(text)+" ",hit=Object.keys(PAY_WORDS).filter(k=>PAY_WORDS[k].normalize("NFC").split(" ").some(x=>x!=="পে"&&x!=="গুগল"&&w.includes(" "+x)));return hit.length===1?hit[0]:"";};
 const lately=heard=>[...dex.chat.filter(c=>c.role==="user").slice(-3).map(c=>c.content),heard?.()||""].join(" ").toLowerCase().normalize("NFC");
 async function fillForm(args,say,heard){
   if(!formNow())return {status:"no_form",message:"No form is open. Open one first with control_app open_form."};
@@ -63,6 +66,11 @@ async function fillForm(args,say,heard){
     else if(c.tagName==="SELECT"){const o=pickOption(c,it.value);if(!o){problems.push({name:hit.name,problem:`No choice matches "${it.value}"`,choices:[...c.options].slice(0,25).map(x=>x.textContent.trim())});continue;}await writeInto(c,o.value);}
     else{const v=cleanValue(c,it.value,hit.name);if(!v&&String(it.value||"").trim()){problems.push({name:hit.name,problem:`"${it.value}" is not a valid ${c.type}`});continue;}await writeInto(c,v);if(hit.name==="phone"&&v&&!v.startsWith("+")){const n=v.replace(/^(91(?=\d{10}$)|0(?=\d{10}$))/,"").length;if(n!==10)problems.push({name:"phone",problem:`This has ${n} digits, and a mobile number has 10. Read it back digit by digit and ask the user to say it again.`});}if(v&&!c.checkValidity())problems.push({name:hit.name,problem:c.validationMessage});}
     done.push(hit.name);say({label:`${hit.label}: ${shownValue(c)||"cleared"}`});
+  }
+  for(const [flag,way] of [["booking_collected","booking_method"],["admission_paid","admission_method"]]){
+    const F=formFields(),m=F.find(x=>x.name===way);if(!m||!done.includes(flag)||done.includes(way)||F.find(x=>x.name===flag)?.c.value!=="true")continue;
+    const o=pickOption(m.c,saidMethod(heard?.()||"")||"-");
+    if(o){await writeInto(m.c,o.value);done.push(way);say({label:`${m.label}: ${shownValue(m.c)}`});}else problems.push({name:way,problem:`"${m.label}" still shows ${shownValue(m.c)}. If the user said another way, write it now. If they did not say, ask.`});
   }
   return {status:done.length?"written":"nothing_written",written:done,...(problems.length?{problems}:{}),form:formState(done),saved:false};
 }
