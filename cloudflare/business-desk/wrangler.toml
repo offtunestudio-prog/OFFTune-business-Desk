@@ -11,7 +11,9 @@ mode = "smart"
 [assets]
 directory = "../../web"
 binding = "ASSETS"
-run_worker_first = true
+# Pages, styles and scripts are served straight from the edge. Only the API starts Python.
+run_worker_first = ["/api/*", "/healthz"]
+not_found_handling = "single-page-application"
 
 [[d1_databases]]
 binding = "DB"

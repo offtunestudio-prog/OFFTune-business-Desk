@@ -3,18 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#e51b2b">
+  <meta name="theme-color" content="#08090c">
   <title>OFFTune Business Desk</title>
   <link rel="icon" type="image/png" href="/q-logo.png?v=20261031-qbrand-v1">
-  <link rel="stylesheet" href="/styles.css?v=20261119-ai-tasks-v1">
-<script src="/app.js?v=20261206-menu-prefetch-v1" defer></script>
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=20261224-v8">
+  <link rel="stylesheet" href="/ui.css?v=20261224-v8">
+  <script src="/app.js?v=20261224-v8" defer></script>
+  <script src="/ui-core.js?v=20261224-v8" defer></script>
+  <script src="/fx.js?v=20261224-v8" defer></script>
+  <script src="/ui-screens.js?v=20261224-v8" defer></script>
+  <script src="/goals.js?v=20261224-v8" defer></script>
+  <script src="/dex.js?v=20261224-v8" defer></script>
+  <script src="/voice.js?v=20261224-v8" defer></script>
 </head>
 <body>
-  <canvas id="ambient-particle-field" aria-hidden="true"></canvas>
   <div id="auth-screen" class="auth-wrap hidden">
     <div class="auth-card">
       <div class="brand-mark"><img data-q-brand src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune logo"></div>
-      <p class="eyebrow">OFFTUNE BUSINESS DESK</p>
       <h1 id="auth-title">Welcome back</h1>
       <p id="auth-description" class="muted">Sign in to your private workspace.</p>
       <form id="auth-form" class="stack-form">
@@ -29,19 +35,24 @@
 
   <div id="app-shell" class="shell hidden">
     <aside class="sidebar">
-      <div class="brand"><div class="brand-mark small"><img data-q-brand src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune logo"></div><div><strong>OFFTune</strong><span>Business Desk</span></div></div>
-      <div class="workspace-label">WORKSPACE</div>
+      <div class="brand"><img data-q-brand src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune"><div><strong>OFFTune</strong><span id="role-label">Business Desk</span></div></div>
       <nav id="nav" aria-label="Main navigation"></nav>
-      <div class="sidebar-bottom">
-        <div class="secure-pill"><span class="secure-dot"></span><span>Private team workspace</span></div>
-        <button id="signout" class="nav-link signout"><span class="nav-icon">↗</span><span>Sign out</span></button>
-      </div>
+      <button id="signout" type="button" class="nl out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5.500v14H10M14 8l4 4-4 4M9 12h9"/></svg><span>Sign out</span></button>
     </aside>
     <main class="main-area">
       <section id="workspace-preview-banner" class="workspace-preview-banner hidden" aria-live="polite"></section>
       <header class="topbar">
-        <div><p class="eyebrow" id="role-label">FINANCE OVERVIEW</p><h1 id="page-title">Overview</h1></div>
-        <div class="top-actions"><span class="date-chip" id="today-label"></span><button class="notification-bell" id="notification-bell" type="button" data-action="open-messages" aria-label="Open messages and reminders" title="Messages and reminders"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><b id="notification-count" class="notification-count hidden" aria-live="polite"></b></button><button class="ai-launch-button" type="button" data-action="open-ai-assistant" aria-label="Open OFFTune Dex AI"><img src="/q-logo.png?v=20261031-qbrand-v1" alt=""><span>OFFTune Dex AI</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode"><span aria-hidden="true">☾</span></button><button class="avatar" id="avatar" aria-label="Current user">A</button></div>
+        <button type="button" class="ib" data-u="side" id="side-toggle" aria-label="Make the menu smaller or larger"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M9.500 5v14"/></svg></button>
+        <button type="button" class="ib" data-u="menu" id="menu-toggle" aria-label="Open menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h1 id="page-title">Home</h1>
+        <form id="command-form" role="search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><input id="command" type="text" autocomplete="off" placeholder="Find a student, open a page, or ask Desk AI" aria-label="Find a student, open a page, or ask Desk AI"><kbd>Ctrl K</kbd><div id="command-hint" hidden></div></form>
+        <div class="top-actions"><span id="today-label" hidden></span>
+          <button class="ib notification-bell" id="notification-bell" type="button" aria-label="Open messages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4"/></svg><b id="notification-count" class="hidden"></b></button>
+          <button class="ib" id="theme-toggle" type="button" aria-label="Change light or dark mode"></button>
+          <button class="ib" type="button" data-u="customize" aria-label="Customize" title="Customize"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+          <button class="face" id="avatar" type="button" aria-label="Your profile"></button>
+          <button class="b p dex-b" type="button" data-action="open-ai-assistant"><span class="dex-m" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Desk AI</button>
+        </div>
       </header>
       <section id="content" class="content"></section>
     </main>
