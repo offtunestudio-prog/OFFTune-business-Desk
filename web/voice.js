@@ -3,7 +3,7 @@
    The browser talks straight to Google's Live API with a short-lived token from our server, so speech goes both
    ways without delay and you can cut in at any time. Every tool the voice uses runs through our own server
    (/api/ai/tool) or this screen, with the signed-in person's permissions. Changes use the same cards as typed chat. */
-const voice={on:false,phase:"off",ws:null,run:0,stream:null,ctx:null,node:null,muted:false,token:null,setup:null,until:0,handle:null,skip:[],tries:0,sources:[],at:0,hold:[],me:null,ai:null,steps:null,heard:"",mic:0,out:null,ending:false,dropped:new Set(),quiet:null,raf:0,model:""};
+const voice={on:false,phase:"off",ws:null,run:0,stream:null,ctx:null,node:null,muted:false,token:null,setup:null,until:0,handle:null,skip:[],tries:0,sources:[],at:0,hold:[],me:null,ai:null,steps:null,heard:"",said:"",mic:0,out:null,ending:false,dropped:new Set(),quiet:null,raf:0,model:""};
 const LIVE_URL="wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 const VOICE_WORDS={listen:"Listening",think:"Working",speak:"Speaking",mute:"Microphone off",connect:"Connecting",again:"Reconnecting"};
 
@@ -29,7 +29,7 @@ function drawBars(){
 
 /* ---------- Start ---------- */
 async function startVoice(){
-  if(voice.on)return;
+  if(voice.on)return;if(talk.on){stopTalk();return;}
   if(!dex.open)await openDex(null,true);
   if(dex.busy){toast("Desk AI is finishing your last request. Try again in a moment.",true);return;}
   if(!navigator.mediaDevices?.getUserMedia||!(window.AudioContext||window.webkitAudioContext)){toast("This browser cannot do live voice. Use a current Chrome, Edge or Safari.",true);return;}
@@ -66,7 +66,7 @@ async function voiceConnect(run){
   const failed=reason=>{
     clearTimeout(timer);if(!mine())return;
     if(/api key|permission|unauth/i.test(reason))return stopVoice("Google did not accept the key. Check it in Settings.",true);
-    if(/quota|exhaust|rate/i.test(reason))return stopVoice("The free Google voice limit is used up for now. Wait a little, or type to me.",true);
+    if(/quota|exhaust|rate.?limit|too many/i.test(reason)){voice.skip.push(voice.model);voice.token=voice.handle=null;hush();voiceState("again");return voiceConnect(run).catch(e=>{if(run===voice.run)stopVoice(e.message,true);});}
     if(!ready&&voice.handle){voice.handle=null;voice.token=null;return retry(run);}
     if(!ready&&!voice.ready){voice.skip.push(voice.model);voice.token=null;return voiceConnect(run).catch(e=>{if(run===voice.run)stopVoice(e.message,true);});}
     retry(run);
@@ -125,11 +125,11 @@ function stayAwake(){clearTimeout(voice.quiet);voice.quiet=setTimeout(()=>stopVo
 /* ---------- Talking with the model ---------- */
 const liveSend=o=>{if(voice.ws?.readyState===1)voice.ws.send(JSON.stringify(o));};
 const liveText=(text,turn)=>liveSend(turn?{clientContent:{turns:[{role:"user",parts:[{text}]}],turnComplete:true}}:{realtimeInput:{text}});
-function voiceType(text){if(!voice.ready)return;voice.heard+=" "+text;dex.chat.push({role:"user",content:text});stayAwake();hush();liveText(text,true);voiceState("think");}
+function voiceType(text){if(!voice.ready)return;voice.heard+=" "+text;voice.said=text;dex.chat.push({role:"user",content:text});stayAwake();hush();liveText(text,true);voiceState("think");}
 function voiceTell(text){if(voice.on&&voice.ready)liveText(text,true);}
 function endTurn(){
   const m=voice.me?.textContent.trim(),a=voice.ai?.textContent.trim();
-  if(m)dex.chat.push({role:"user",content:m.slice(0,3500)});if(a)dex.chat.push({role:"assistant",content:a.slice(0,3500)});if(dex.chat.length>60)dex.chat.splice(0,dex.chat.length-60);
+  if(m){voice.said=m;dex.chat.push({role:"user",content:m.slice(0,3500)});}if(a)dex.chat.push({role:"assistant",content:a.slice(0,3500)});if(dex.chat.length>60)dex.chat.splice(0,dex.chat.length-60);
   voice.ai?.classList.remove("live");voice.me=voice.ai=voice.steps=null;
 }
 function down(){const l=$("[data-dex-log]");if(l)l.scrollTop=l.scrollHeight;}
@@ -140,7 +140,7 @@ function liveMessage(m,ws){
   if(c){
     const said=c.inputTranscription?.text,reply=c.outputTranscription?.text;
     if(c.interrupted){hush();endTurn();}
-    if(said){stayAwake();voice.heard+=said;if(!voice.me){voice.me=addTo('<div class="me"></div>');const at=[voice.steps,voice.ai].filter(Boolean).sort((a,b)=>a.compareDocumentPosition(b)&4?-1:1)[0];if(at)at.before(voice.me);}voice.me.textContent+=said;down();}
+    if(said){stayAwake();voice.heard+=said;if(!voice.me)voice.said="";if(!voice.me){voice.me=addTo('<div class="me"></div>');const at=[voice.steps,voice.ai].filter(Boolean).sort((a,b)=>a.compareDocumentPosition(b)&4?-1:1)[0];if(at)at.before(voice.me);}voice.me.textContent+=said;down();}
     if(reply){if(!voice.ai)voice.ai=addTo('<div class="ai live"><p></p></div>');voice.ai.firstChild.textContent+=reply;down();}
     for(const p of c.modelTurn?.parts||[])if(p.inlineData?.data)play(p.inlineData.data);
     if(c.turnComplete){endTurn();if(voice.phase==="think")voiceState("listen");if(voice.ending&&!voice.sources.length)stopVoice();}
@@ -163,6 +163,7 @@ async function runCalls(calls,ws){
 function voiceStep(s){if(!voice.steps)voice.steps=addTo('<div class="run show"><ol></ol></div>');$("ol",voice.steps).insertAdjacentHTML("beforeend",stepHtml(s));down();}
 async function liveTool(name,args){
   if(name==="control_app")return screenTool(args);
+  if(HAND_TOOLS.has(name))return handsTool(name,args,()=>`${voice.said} ${voice.me?.textContent||""}`,s=>voiceStep({type:"hand",ok:true,...s}));
   if(name==="answer_change")return answerTool(args);
   if(name==="propose_action"&&dex.wait)return {status:"wait",message:"Another change is still waiting for a yes on screen. Settle that one first, then propose this again."};
   const r=await rawApi("/api/ai/tool",{method:"POST",body:JSON.stringify({name,args,share_workspace:prefs.dex.share})});
@@ -174,21 +175,21 @@ async function liveTool(name,args){
   if(prefs.dex.auto&&SAFE_OPS.has(p.operation)){const x=await saved;return x.ok?{status:"saved",...x.info}:{status:"error",message:x.error+" Nothing was saved."};}
   return {status:"needs_yes",message:DELETE_OPS.has(p.operation)?"Not saved. Say what will be deleted and ask the user to say 'yes, delete'.":"Not saved. Say the change in one short sentence and ask for a yes."};
 }
-async function screenTool(a){
-  const say=label=>voiceStep({type:"ui",label,ok:true,ui:{}});
+async function screenTool(a,draw=voiceStep){
+  const say=label=>draw({type:"ui",label,ok:true,ui:{}});
   if(a.action==="stop_voice"){voice.ending=true;setTimeout(()=>{if(voice.ending)stopVoice();},7000);return {status:"done",message:"Say a very short goodbye."};}
   if(a.action==="close"){$("#modal-root").innerHTML="";say("Closed the form");return {status:"done"};}
   if(a.action==="set_theme"){await runUi(a);say(`${a.theme==="light"?"Light":"Dark"} mode on`);return {status:"done"};}
   if(planner.dirty())return {status:"blocked",message:"There are target changes on screen that are not saved. Ask the user to save or discard them first."};
   if(a.action==="go_back"){history.back();say("Went back");return {status:"done"};}
   if(a.action==="open_section"){const id=a.section==="targets"&&isEmployee()?"my-goals":a.section;if(!navItems().some(n=>n.id===id))return {status:"not_allowed",message:"This section is not open for this person's account."};$("#modal-root").innerHTML="";await navigate(id);say(`Opened ${NAV_META[id][0]}`);return {status:"done",now_open:NAV_META[id][0]};}
-  if(a.action==="open_form"){const f=FORMS[a.form];if(!f||!navItems().some(n=>n.id===f[2]))return {status:"not_allowed",message:"This form is not open for this person's account."};await openForm(a.form);await new Promise(r=>setTimeout(r,60));const ok=!!$("#modal-form");if(ok)say(`Opened the new ${a.form==="team"?"team member":a.form} form`);return ok?{status:"done",message:"The empty form is open on screen. Nothing is saved."}:{status:"error",message:"The form did not open."};}
+  if(a.action==="open_form"){const f=FORMS[a.form];if(!f||!navItems().some(n=>n.id===f[2]))return {status:"not_allowed",message:"This form is not open for this person's account."};await openForm(a.form);await new Promise(r=>setTimeout(r,60));const ok=!!$("#modal-form");if(ok)say(`Opened the new ${a.form==="team"?"team member":a.form} form`);return ok?{status:"done",message:"The form is open on screen. Write each detail with fill_form as the user says it. Nothing is saved yet.",form:formState()}:{status:"error",message:"The form did not open."};}
   if(a.action==="open_student"){if(!a.customer_id)return {status:"error",message:"Find the student's customer_id first."};await openStudentProfile(Number(a.customer_id));const ok=!!$("#modal-root .modal");if(ok)say(`Opened ${$("#modal-root h2")?.textContent||"the student"}`);return {status:ok?"done":"error"};}
   return {status:"error",message:"Unknown screen action."};
 }
 /* A change is saved by voice only when the person's own words, as heard since the card appeared, contain a clear yes.
    Deleting also needs the word delete, so a stray "yes" in the room cannot remove anything. */
-const DELETE_OPS=new Set(["void_sale","delete_invoice","delete_target","delete_expense","remove_batch","delete_customer","delete_team_designation"]);
+const DELETE_OPS=new Set(["void_sale","delete_invoice","delete_target","delete_period_target","delete_expense","remove_batch","delete_customer","delete_team_designation"]);
 const V_YES=new Set("ha haa haan han hya hyan hyaa ji jee yes yeah yep ok okay sure confirm approve save koro kore karo kar correct right thik হ্যাঁ হ্যা হা হাঁ হুম জি করো করে করুন কর সেভ ঠিক ওকে ইয়েস ইয়েস কনফার্ম हाँ हां हा जी करो कर करें सेव ठीक ओके यस कन्फर्म".normalize("NFC").split(" "));
 const V_NO=new Set("no nope na naa not dont don't cancel stop wait nahi nahin mat thak thaak bad না নয় নয় বাতিল থাক থামো দাঁড়াও দাঁড়াও ক্যানসেল ক্যান্সেল नहीं नही मत रुको रद्द कैंसल".normalize("NFC").split(" "));
 const V_DEL=new Set("delete remove cancel erase muche mucho moche ডিলিট মুছে মুছো মোছো মুছুন রিমুভ বাতিল ক্যানসেল ক্যান্সেল डिलीट हटाओ हटा मिटा रद्द कैंसल".normalize("NFC").split(" "));
@@ -205,11 +206,49 @@ async function answerTool(a){
 /* ---------- First use ---------- */
 function voiceConsent(){$("#dex .vcard")?.remove();addTo(`<div class="vcard"><strong>Talk to Desk AI</strong><p>Your voice, and the records needed to answer you, go to Google. On the free plan Google may use them to improve its products.</p><div class="row">${ub("Start talking","voiceAgree","p","mic")}</div></div>`);}
 function voiceNeedsKey(){
-  $("#dex .vcard")?.remove();
-  if(!isOwner()){addTo(`<div class="vcard"><strong>Live voice is not switched on yet</strong><p>Ask the owner to add the free Google key. Until then you can speak and I will type it for you.</p><div class="row">${ub("Speak to type","dexMic","p","mic")}</div></div>`);return;}
-  const n=addTo(`<form class="vcard"><strong>Add one free Google key</strong><ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and sign in.</li><li>Press Create API key and copy it.</li><li>Paste it here.</li></ol><input name="key" type="password" autocomplete="off" placeholder="Paste the key" aria-label="Google AI key" required><div class="row"><button class="b p" type="submit">Save and start</button>${ub("Speak to type instead","dexMic","g")}</div></form>`);
+  $("#dex .vcard")?.remove();const free=window.SpeechRecognition||window.webkitSpeechRecognition,talkNow=free?ub("Talk now, no key","talkStart","p","mic"):"";
+  if(!isOwner()){addTo(`<div class="vcard"><strong>Talk to Desk AI</strong><p>${free?"Speak, and I will answer aloud. The browser turns your voice into text, and the records needed to answer go to our AI provider.":"This browser cannot listen. Use Chrome, or type to me."}</p><div class="row">${talkNow}</div></div>`);return;}
+  const n=addTo(`<form class="vcard"><strong>Two ways to talk</strong>${free?`<p>Start now with no key. It listens, works, then answers.</p><div class="row">${talkNow}</div>`:""}<p><b>For the best live voice</b>, add one free Google key:</p><ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and sign in.</li><li>Press Create API key and copy it.</li><li>Paste it here.</li></ol><input name="key" type="password" autocomplete="off" placeholder="Paste the key" aria-label="Google AI key" required><div class="row"><button class="b" type="submit">Save and start</button></div></form>`);
   n.onsubmit=async e=>{e.preventDefault();const b=$("button[type=submit]",n);b.disabled=true;try{await post("/api/settings/voice-key",{key:n.key.value.trim()});n.remove();dex.status=null;await startVoice();}catch(x){toast(x.message,true);b.disabled=false;}};
 }
+
+/* ---------- Talking with no key ----------
+   The browser itself listens and speaks, and the normal typed agent does the work in between, one turn at a time. */
+const talk={on:false,run:0,rec:null};
+const talkWord=t=>{$$("#dex .tk strong").forEach(n=>n.textContent=t);};
+function hearOnce(run){return new Promise((done,fail)=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,r=new SR(),box=$("#dex textarea");let said="",bad="";talk.rec=r;r.lang=prefs.dex.lang;r.interimResults=true;
+  r.onresult=e=>{said=[...e.results].map(x=>x[0].transcript).join("");if(run===talk.run)box.value=said;};
+  r.onerror=e=>{bad=e.error;};r.onend=()=>{talk.rec=null;if(run===talk.run)box.value="";bad&&bad!=="no-speech"&&bad!=="aborted"?fail(new Error(bad==="not-allowed"||bad==="service-not-allowed"?"Allow the microphone for this site, then start again.":"The browser could not listen just now. Try again.")):done(said.trim());};
+  try{r.start();}catch{fail(new Error("The microphone is busy. Try again."));}
+});}
+function sayAloud(text,run){return new Promise(done=>{
+  const S=window.speechSynthesis,t=String(text||"").replace(/[*#|`_]+/g," ").replace(/\s+/g," ").trim().slice(0,420);if(!S||!t||run!==talk.run)return done();
+  const lang=/[\u0980-\u09ff]/.test(t)?"bn":/[\u0900-\u097f]/.test(t)?"hi":"en",v=S.getVoices().filter(x=>x.lang.toLowerCase().startsWith(lang)),voiceFor=v.find(x=>/-in|_in/i.test(x.lang))||v[0];if(!voiceFor)return done();
+  const u=new SpeechSynthesisUtterance(t),end=()=>{clearTimeout(guard);done();},guard=setTimeout(end,45000);u.voice=voiceFor;u.lang=voiceFor.lang;u.onend=u.onerror=end;S.cancel();S.speak(u);
+});}
+async function startTalk(){
+  if(talk.on||voice.on||dex.busy)return;if(dex.rec)dex.rec.stop();window.speechSynthesis?.getVoices();
+  const run=++talk.run;talk.on=dex.spoken=true;$$("#dex .vcard").forEach(n=>n.remove());$(".dex-hi")?.remove();
+  const bar=document.createElement("section");bar.className="vs tk";bar.innerHTML=`<div class="vs-row"><span class="dex-m" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong role="status">Listening</strong><button type="button" class="b s" data-u="talkStop">End</button></div>`;$("#dex .dex-in").before(bar);
+  let quiet=0,note="",bad=false;
+  try{while(run===talk.run){
+    talkWord("Listening");dexState("Listening","listen");const text=await hearOnce(run);if(run!==talk.run)return;
+    if(!text){if(++quiet>1){note="I stopped listening because it was quiet. Press the microphone to talk again.";break;}continue;}
+    quiet=0;talkWord("Working");let reply="";const w=dex.wait;
+    if(w&&clearYes(text,w.p.operation)){addTo(`<div class="me">${esc(text)}</div>`);const r=await dexApprove();reply=r?.ok?"হয়ে গেছে।":"সেভ হয়নি। স্ক্রিনে কারণটা দেখুন।";}
+    else if(w&&NO.test(text)){addTo(`<div class="me">${esc(text)}</div>`);await dexCancel();reply="বাতিল করলাম।";}
+    else if(w&&YES.test(text))reply=DELETE_OPS.has(w.p.operation)?"মুছতে হলে বলুন, হ্যাঁ ডিলিট।":"আর একবার হ্যাঁ বলুন।";
+    else{const before=$$("#dex .ai").length;await dexAsk(text);if(run!==talk.run)return;if($$("#dex .ai").length>before)reply=$$("#dex .ai").at(-1).innerText;}
+    if(run!==talk.run)return;if(dex.wait&&dex.wait!==w)reply=(reply?reply+" ":"")+"এটা সেভ করব?";
+    if(reply){talkWord("Speaking");await sayAloud(reply,run);}
+  }}catch(e){note=e.message;bad=true;}
+  if(run===talk.run)stopTalk(note,bad);
+}
+function stopTalk(note,bad){if(!talk.on)return;talk.run++;talk.on=dex.spoken=false;const r=talk.rec;talk.rec=null;try{r?.abort();}catch{}window.speechSynthesis?.cancel();$("#dex .tk")?.remove();if(!dex.busy)dexState(dex.wait?"Waiting for your yes":"Ready",dex.wait?"ask":"");if(note)addTo(`<div class="ai ${bad?"err":"dim"}"><p>${esc(note)}</p></div>`);}
+ACT.talkStart=()=>startTalk();ACT.talkStop=()=>stopTalk();
+{const close=ACT.dexClose;ACT.dexClose=()=>{if(talk.on&&innerWidth>900)stopTalk();close();};}
+addEventListener("pagehide",()=>stopTalk());$("#signout").addEventListener("click",()=>stopTalk(),true);
 Object.assign(ACT,{voiceStart:(_a,b)=>{b?.closest(".err")?.remove();startVoice();},voiceStop:()=>stopVoice(),voiceShow:()=>openDex(null,true),voiceAgree:()=>{setPref({dex:{...prefs.dex,voiceOk:true}});startVoice();},
   voiceMute:()=>{voice.muted=!voice.muted;if(voice.muted)liveSend({realtimeInput:{audioStreamEnd:true}});$("#dex .vs")?.classList.toggle("off",voice.muted);const b=$('[data-u="voiceMute"]');b?.setAttribute("aria-label",voice.muted?"Turn microphone on":"Turn microphone off");b?.setAttribute("aria-pressed",voice.muted);voiceState(voice.phase);}});
 document.addEventListener("keydown",e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.code==="KeyV"&&state.user){e.preventDefault();voice.on?stopVoice():startVoice();}});

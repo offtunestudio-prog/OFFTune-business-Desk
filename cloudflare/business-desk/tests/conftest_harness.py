@@ -4,6 +4,7 @@ The worker imports Cloudflare/Pyodide-only modules (js, pyodide.ffi, workers).
 This harness supplies small stand-ins so the FastAPI app can be tested with
 an in-memory D1 replacement built from the real migrations."""
 import hashlib
+import json
 import pathlib
 import sqlite3
 import sys
@@ -42,6 +43,7 @@ class _Subtle:
 js = types.ModuleType("js")
 js.Object = types.SimpleNamespace(fromEntries=dict)
 js.Uint8Array = _Uint8Array
+js.JSON = types.SimpleNamespace(parse=json.loads, stringify=json.dumps)
 js.crypto = types.SimpleNamespace(subtle=_Subtle(), getRandomValues=None)
 sys.modules["js"] = js
 
