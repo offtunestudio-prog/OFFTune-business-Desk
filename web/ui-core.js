@@ -44,8 +44,8 @@ const monthName=m=>new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN",{mont
 const relDue=iso=>{const n=Math.round((new Date(`${iso}T00:00:00`)-new Date(`${today()}T00:00:00`))/864e5);return n===0?"Today":n===1?"Tomorrow":n===-1?"Yesterday":n<0?`${-n} days late`:n<=7?`In ${n} days`:dShort(iso);};
 const initials=n=>String(n||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]||"").join("").toUpperCase();
 const face=(p,size="")=>p?.avatar_data?`<span class="face ${size}"><img src="${esc(p.avatar_data)}" alt=""></span>`:`<span class="face ${size}" aria-hidden="true">${esc(initials(p?.name||p))}</span>`;
-/* Progress has a colour of its own: the accent at the start, then orange, amber, lime and green at the finish. */
-const grade=p=>{const S=[[0,prefs.accent],[.3,"#ff6b35"],[.55,"#ffb020"],[.8,"#a3d94a"],[1,"#2fce8b"]],x=Math.max(0,Math.min(1,p||0)),i=Math.max(1,S.findIndex(s=>x<=s[0])),[a,ca]=S[i-1],[b,cb]=S[i],t=(x-a)/(b-a),h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)),A=h(ca),Z=h(cb);return "#"+A.map((v,k)=>Math.round(v+(Z[k]-v)*t).toString(16).padStart(2,"0")).join("");};
+/* Progress is the accent colour and turns green at the finish. */
+const grade=p=>{const S=[[0,prefs.grad.at(-1)],[.7,prefs.grad.at(-1)],[1,"#2fb984"]],x=Math.max(0,Math.min(1,p||0)),i=Math.max(1,S.findIndex(s=>x<=s[0])),[a,ca]=S[i-1],[b,cb]=S[i],t=(x-a)/(b-a),h=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)),A=h(ca),Z=h(cb);return "#"+A.map((v,k)=>Math.round(v+(Z[k]-v)*t).toString(16).padStart(2,"0")).join("");};
 const meter=(done,goal,label="")=>{const p=goal>0?Math.min(1,done/goal):0;return `<span class="mtr ${goal>0&&done>=goal?"full":""}" style="--p:${p};--g:${grade(p)}" role="img" aria-label="${esc(label||`${done} of ${goal}`)}"></span>`;};
 const tag=(text,tone="")=>`<span class="tag ${tone}">${esc(text)}</span>`;
 const stat=(label,value,hint="",tone="",act="")=>act?`<button type="button" class="stat ${tone}" data-u="${esc(act)}"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(hint)}</small></button>`:`<div class="stat ${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(hint)}</small></div>`;
@@ -60,14 +60,18 @@ const isOwner=()=>state.user?.role==="owner",isManager=()=>state.user?.role==="m
 const allowed=page=>isOwner()||page==="overview"||(state.user?.permissions||[]).includes(page==="my-goals"?"targets":page);
 
 /* ---------- Display settings (saved per person) ---------- */
-const PREF_DEFAULT={theme:"dark",accent:"#e51b2b",density:"comfortable",motion:true,particles:true,side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
+/* The first colour (and the middle one, if there are three) make the gradient. The last is the fine gold touch: hairlines, tips and the main figure.
+   The two are never blended into each other, because red blended with gold turns orange. */
+const THEMES=[["Red and certificate gold",["#a30f26","#d2b872"]],["Black and gold",["#2b2427","#d2b872"]],["Maroon and antique gold",["#6e0f1f","#bfa662"]],["Royal red and ivory",["#b3122d","#efe6cf"]],["Wine, ruby and gold",["#5a0a18","#a8102a","#d2b872"]],["Emerald and gold",["#0b5f47","#d2b872"]],["Plum and gold",["#4f1f63","#d2b872"]],["Graphite and silver",["#3a3d42","#c9ccd1"]]];
+const PREF_DEFAULT={look:3,grad:THEMES[0][1],glow:"rich",theme:"dark",accent:"#a30f26",density:"comfortable",motion:true,particles:false,side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
 let prefs=structuredClone(PREF_DEFAULT),prefTimer=null;
 try{prefs=mergePrefs(JSON.parse(localStorage.getItem("offtune-prefs")||"{}"));}catch{}
-function mergePrefs(p){const m={...structuredClone(PREF_DEFAULT),...(p&&typeof p==="object"?p:{})};m.dex={...PREF_DEFAULT.dex,...(m.dex||{})};if(!/^#[0-9a-f]{6}$/i.test(m.accent))m.accent=PREF_DEFAULT.accent;for(const k of ["navHidden","navOrder","homeOrder","homeHidden"])if(!Array.isArray(m[k]))m[k]=[];return m;}
+function mergePrefs(p){if(p&&typeof p==="object"&&Object.keys(p).length&&p.look!==3)p={...p,look:3,grad:PREF_DEFAULT.grad,glow:"rich",particles:false};   // everyone starts once with the new look, then chooses freely
+  const m={...structuredClone(PREF_DEFAULT),...(p&&typeof p==="object"?p:{})};m.dex={...PREF_DEFAULT.dex,...(m.dex||{})};if(!Array.isArray(m.grad)||m.grad.length<2||m.grad.length>3||m.grad.some(c=>!/^#[0-9a-f]{6}$/i.test(c)))m.grad=[...PREF_DEFAULT.grad];m.accent=m.grad[0];for(const k of ["navHidden","navOrder","homeOrder","homeHidden"])if(!Array.isArray(m[k]))m[k]=[];return m;}
 function applyPrefs(){
   const root=document.documentElement,dark=prefs.theme==="auto"?matchMedia("(prefers-color-scheme: dark)").matches:prefs.theme==="dark";
   root.dataset.theme=dark?"dark":"light";root.dataset.density=prefs.density;root.dataset.motion=prefs.motion?"on":"off";root.dataset.side=prefs.side;
-  root.style.setProperty("--accent",prefs.accent);
+  const [g1,g2,g3]=prefs.grad;root.dataset.glow=prefs.glow;root.style.setProperty("--accent",g1);root.style.setProperty("--g1",g1);root.style.setProperty("--g2",g3?g2:`color-mix(in srgb,${g1} 52%,#12070a)`);root.style.setProperty("--g3",g3||g2);
   const [r,g,b]=[1,3,5].map(i=>parseInt(prefs.accent.slice(i,i+2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4),L=.2126*r+.7152*g+.0722*b;
   root.style.setProperty("--on-accent",L>.4?"#111318":"#ffffff");
   const t=$("#theme-toggle");if(t){t.innerHTML=ic(dark?"sun":"moon");t.setAttribute("aria-label",dark?"Use light mode":"Use dark mode");}
@@ -89,7 +93,7 @@ api=async function(path,options={}){
   const get=String(options.method||"GET").toUpperCase()==="GET";
   const data=await rawApi(path,options);
   if(get){const json=JSON.stringify(data);store.set(path,{data,json,at:Date.now(),stale:false});}
-  else if(!path.startsWith("/api/ai/agent")&&path!=="/api/preferences")store.forEach(e=>e.stale=true);
+  else if(!path.startsWith("/api/ai/agent")&&path!=="/api/preferences"){store.forEach(e=>e.stale=true);document.dispatchEvent(new CustomEvent("desk:saved",{detail:{path,data,body:options.body}}));}
   return data;
 };
 /* need(["/api/orders",...]) returns data at once when it is known. */
@@ -112,7 +116,7 @@ function revalidate(path){
 function quietRedraw(){
   if(!state.user||$("#modal-root")?.children.length||planner.dirty()||goal.mine||$("#content .legacy,#content [data-rates]"))return;
   const a=document.activeElement;if(a&&$("#content")?.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;
-  navigate(state.page,null,{quiet:true});
+  navigate(state.page,null,{quiet:true,behind:true});
 }
 const storeKey=()=>"offtune-data-v1:"+state.user?.id+":"+state.user?.role+":"+[...(state.user?.permissions||[]),...(state.user?.data_permissions||[])].sort().join(",");
 addEventListener("pagehide",()=>{if(!state.user)return;try{const out={};let size=0;for(const [k,e] of store){if(!SAVED_PATHS.test(k)||e.json.length>600000)continue;size+=e.json.length;if(size>2500000)break;out[k]=e.json;}sessionStorage.setItem(storeKey(),JSON.stringify(out));}catch{}});
@@ -127,7 +131,7 @@ loadCommon=async function(){
 
 /* ---------- Menu ---------- */
 const NAV_GROUPS=[["",["overview"]],["Money",["collections","followup","invoices","expenses"]],["Team",["targets","my-goals","incentives","team"]],["Courses",["my-students","products","batches","analytics"]],["",["reports","messages","settings"]]];
-const NAV_META={overview:["Home","home"],collections:["Finance","money"],followup:["Outstanding","phone"],invoices:["Invoices","bill"],expenses:["Expenses","out"],targets:["Targets","target"],"my-goals":["My goals","target"],incentives:["Incentives","spark"],team:["Team","team"],"my-students":["My students","users"],products:["Products","box"],batches:["Batches","cal"],analytics:["Courses","chart"],reports:["Reports","report"],messages:["Messages","mail"],settings:["Settings","gear"]};
+const NAV_META={overview:["Home","home"],collections:["Finance","money"],followup:["Outstanding","phone"],invoices:["Invoices","bill"],expenses:["Expenses","out"],targets:["Targets","target"],"my-goals":["My targets","target"],incentives:["Incentives","spark"],team:["Team","team"],"my-students":["My students","users"],products:["Products","box"],batches:["Batches","cal"],analytics:["Course results","chart"],reports:["Reports","report"],messages:["Messages","mail"],settings:["Settings","gear"]};
 navItems=function(){
   const role=state.user?.role,skip=role==="employee"?["targets","team","settings","expenses"]:role==="manager"?["my-goals","my-students","settings"]:["my-goals","my-students"];
   return NAV_GROUPS.flatMap(g=>g[1]).filter(id=>!skip.includes(id)&&allowed(id)).map(id=>({id,label:NAV_META[id][0],icon:NAV_META[id][1]}));
@@ -153,7 +157,7 @@ warmWorkspaceRoutes=async function(){
 /* ---------- Navigation ---------- */
 const SCREENS={};                // filled in ui-screens.js: {title,data(),render(data)->html,after()}
 let navSeq=0;
-navigate=async function(page,_initial=null,{quiet=false,history:push=true}={}){
+navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind=false}={}){
   if(!state.user)return;
   if(page==="targets"&&isEmployee())page="my-goals";
   if(!SCREENS[page]||!navItems().some(i=>i.id===page)){if(page&&page!=="overview")toast("This section is not switched on for your account",true);page="overview";}
@@ -173,7 +177,12 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true}={}){
     if(seq!==navSeq)return;
     const y=scrollY,html=await screen.render(data);
     if(seq!==navSeq)return;
-    if(html!==undefined)box.innerHTML=html;
+    if(behind&&box.lastHtml===html)return;                      // the same page came back: leave the screen alone
+    if(html!==undefined){
+      const hold=same?{x:$$(".tw,.seg",box).map(n=>n.scrollLeft),y:$$(".tw,.split-l",box).map(n=>n.scrollTop),find:$("[data-filter]",box)?.value}:null;
+      box.innerHTML=html;box.lastHtml=html;
+      if(hold){$$(".tw,.seg",box).forEach((n,i)=>{if(hold.x[i])n.scrollLeft=hold.x[i];});$$(".tw,.split-l",box).forEach((n,i)=>{if(hold.y[i])n.scrollTop=hold.y[i];});const f=$("[data-filter]",box);if(hold.find&&f){f.value=hold.find;f.dispatchEvent(new Event("input",{bubbles:true}));}}
+    }
     box.dataset.screen=page;box.classList.remove("in");if(!same&&prefs.motion){void box.offsetWidth;box.classList.add("in");enterFx(box);}
     if(same)scrollTo(0,y);
     screen.after?.(data);
@@ -203,7 +212,6 @@ document.addEventListener("input",e=>{const f=e.target.closest?.("[data-filter]"
 const finder=(selector,label="Search")=>`<label class="find">${ic("search")}<input type="search" data-filter="${esc(selector)}" placeholder="${esc(label)}" aria-label="${esc(label)}"></label>`;
 
 /* ---------- Customize ---------- */
-const ACCENTS=[["OFFTune red","#e51b2b"],["Blue","#2f6bff"],["Green","#12a150"],["Amber","#f2a20d"],["Violet","#7a5af8"],["Graphite","#6b7280"]];
 function customizeBody(){
   const nav=navItems(),order=[...prefs.navOrder.filter(id=>nav.some(i=>i.id===id)),...nav.map(i=>i.id).filter(id=>!prefs.navOrder.includes(id))];
   const home=homeOrder();
@@ -211,7 +219,9 @@ function customizeBody(){
   const rowItem=(kind,id,label,hidden,first,last,lock)=>`<li class="${hidden?"off":""}"><span>${esc(label)}</span>${iconBtn("up","Move up",`data-u="move:${kind},${id},-1" ${first?"disabled":""}`)}${iconBtn("up","Move down",`data-u="move:${kind},${id},1" ${last?"disabled":""}`,"flip")}<label class="sw"><input type="checkbox" data-show="${kind}:${id}" ${hidden?"":"checked"} ${lock?"disabled":""} aria-label="Show ${esc(label)}"><i></i></label></li>`;
   return `<div class="cz">
     <div class="cz-b"><h4>Look</h4><div class="picks">${pick("theme","dark","Dark",ic("moon"))}${pick("theme","light","Light",ic("sun"))}${pick("theme","auto","Follow device",ic("side"))}</div></div>
-    <div class="cz-b"><h4>Colour</h4><div class="sws">${ACCENTS.map(([n,c])=>`<button type="button" class="swatch ${prefs.accent.toLowerCase()===c?"on":""}" style="--c:${c}" data-u="pref:accent=${c}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="swatch any" title="Any colour"><input type="color" value="${esc(prefs.accent)}" data-accent aria-label="Any colour"></label></div></div>
+    <div class="cz-b"><h4>Colours</h4><p class="hint">The first colour fills buttons and headers. The last one is the fine touch on edges and figures.</p><div class="themes">${THEMES.map(([n,c],i)=>`<button type="button" class="theme ${JSON.stringify(prefs.grad)===JSON.stringify(c)?"on":""}" data-u="themePick:${i}"><i style="background:linear-gradient(105deg,${c[0]},${c.length>2?c[1]:`color-mix(in srgb,${c[0]} 45%,#12070a)`});box-shadow:inset 0 -4px 0 ${c.at(-1)}"></i><span>${n}</span></button>`).join("")}</div>
+      <div class="mix"><b>My own mix</b>${prefs.grad.map((c,i)=>`<label class="mixc"><input type="color" value="${c}" data-grad="${i}" aria-label="Colour ${i+1}"><i style="background:${c}"></i></label>`).join("")}${prefs.grad.length<3?ub("Add a third colour","gradMore","s"):ub("Use two colours","gradLess","s")}<span class="mix-p"></span></div></div>
+    <div class="cz-b"><h4>Gradient light</h4><div class="picks">${pick("glow","rich","Rich")}${pick("glow","soft","Soft")}${pick("glow","off","Off")}</div></div>
     <div class="cz-b"><h4>Spacing</h4><div class="picks">${pick("density","comfortable","Roomy")}${pick("density","compact","Compact")}</div></div>
     <div class="cz-b"><h4>Movement</h4><div class="picks">${pick("motion","true","On")}${pick("motion","false","Off")}</div></div>
     <div class="cz-b"><h4>Particles and cursor light</h4><div class="picks">${pick("particles","true","On")}${pick("particles","false","Off")}</div></div>
@@ -230,7 +240,8 @@ document.addEventListener("change",e=>{
   if(s.matches?.("[data-show]")){const [kind,id]=s.dataset.show.split(":"),key=kind==="nav"?"navHidden":"homeHidden";setPref({[key]:s.checked?prefs[key].filter(x=>x!==id):[...new Set([...prefs[key],id])]},true);drawCustomize();}
   if(s.matches?.("[data-start]"))setPref({start:s.value});
 });
-document.addEventListener("input",e=>{if(e.target.matches?.("[data-accent]"))setPref({accent:e.target.value});});
+document.addEventListener("input",e=>{const k=e.target.dataset?.grad;if(k===undefined)return;const g=[...prefs.grad];g[k]=e.target.value;setPref({grad:g});e.target.nextElementSibling.style.background=e.target.value;$$("[data-customize] .theme.on").forEach(n=>n.classList.remove("on"));});
+Object.assign(ACT,{themePick:i=>{setPref({grad:[...THEMES[i][1]]});drawCustomize();},gradMore:()=>{const [a,b]=prefs.grad;setPref({grad:[a,"#5a0a18",b]});drawCustomize();},gradLess:()=>{setPref({grad:[prefs.grad[0],prefs.grad.at(-1)]});drawCustomize();}});
 
 /* ---------- Start-up ---------- */
 enterApp=async function(){
@@ -258,12 +269,4 @@ document.addEventListener("keydown",e=>{
 });
 applyPrefs();
 
-/* ---------- Effects: card light, ripple, counting numbers, row stagger ---------- */
-document.addEventListener("pointermove",e=>{const c=e.target.closest?.(".card,.stat");if(!c)return;const b=c.getBoundingClientRect();c.style.setProperty("--mx",e.clientX-b.left+"px");c.style.setProperty("--my",e.clientY-b.top+"px");},{passive:true});
-document.addEventListener("pointerdown",e=>{const b=e.target.closest?.(".b,.button");if(!b||b.disabled||!prefs.motion)return;const r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),n=document.createElement("span");n.className="rip";n.style.cssText=`width:${s}px;height:${s}px;left:${e.clientX-r.left-s/2}px;top:${e.clientY-r.top-s/2}px`;b.append(n);setTimeout(()=>n.remove(),620);});
-function enterFx(box){
-  if(!prefs.motion||matchMedia("(prefers-reduced-motion:reduce)").matches)return;
-  $$(".hb,.stat,.list.big>.li,tbody tr",box).slice(0,40).forEach(n=>n.style.setProperty("--i",[...n.parentElement.children].indexOf(n)));
-  $$(".big,.stat strong",box).forEach(n=>{const node=n.firstChild;if(node?.nodeType!==3)return;const text=node.nodeValue,m=text.match(/^([^\d-]*)([\d,]+)$/);if(!m)return;const end=num(m[2]);if(end<2)return;const t0=performance.now(),tick=t=>{if(!n.isConnected)return;const p=Math.min(1,(t-t0)/520),v=Math.round(end*(1-(1-p)**3));node.nodeValue=p<1?m[1]+v.toLocaleString("en-IN"):text;if(p<1)requestAnimationFrame(tick);};requestAnimationFrame(tick);});
-}
-(()=>{const w=$("#auth-screen");if(!w)return;const e=document.createElement("div");e.className="auth-eq";e.setAttribute("aria-hidden","true");e.innerHTML=Array.from({length:44},(_,i)=>`<i style="animation-delay:-${((i*37)%160)/100}s;animation-duration:${1.1+((i*53)%90)/100}s"></i>`).join("");w.prepend(e);})();
+function enterFx(){}

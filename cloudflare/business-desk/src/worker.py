@@ -14,7 +14,7 @@ from calendar import monthrange
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from js import JSON as JsJSON, Object, Uint8Array, crypto
 from pyodide.ffi import to_js
 from workers import asgi, fetch
@@ -78,11 +78,11 @@ DATA_ACCESS_GROUPS = {
     "own-incentives": "Incentives", "team-incentives": "Incentives", "commission-percentages": "Incentives", "student-contacts": "Students",
 }
 DEFAULT_ROLE_ACCESS = {
-    "manager": ["overview", "targets", "collections", "followup", "products", "incentives", "team", "reports", "batches", "analytics", "messages", "expenses"],
+    "manager": ["overview", "targets", "collections", "followup", "invoices", "products", "incentives", "team", "reports", "batches", "analytics", "messages", "expenses"],
     "employee": ["overview", "targets", "followup", "products", "invoices", "batches", "analytics", "messages", "incentives", "my-students"],
 }
 DEFAULT_ROLE_DATA_ACCESS = {
-    "manager": ["outstanding-balances", "commission-percentages", "own-incentives", "student-contacts"],
+    "manager": ["outstanding-balances", "payment-amounts", "invoice-values", "commission-percentages", "own-incentives", "student-contacts"],
     "employee": ["sales-values", "payment-amounts", "outstanding-balances", "own-incentives", "student-contacts", "invoice-values"],
 }
 
@@ -423,7 +423,7 @@ UNDO_TABLES = (
     "target_conversion_reports", "target_day_allocations", "target_details", "target_day_checks", "target_self_goals", "target_periods",
     "team_messages", "designations", "settings", "users",
 )
-UNDO_SKIP = ("/api/auth/", "/api/profile", "/api/preferences", "/api/undo", "/api/data/", "/api/ai/", "/api/settings/ai", "/api/settings/voice-key",
+UNDO_SKIP = ("/api/auth/", "/api/team/messages/read", "/api/profile", "/api/preferences", "/api/undo", "/api/data/", "/api/ai/", "/api/settings/ai", "/api/settings/voice-key",
              "/api/settings/logo", "/api/team/preview", "/api/team/reset-password")
 UNDO_LABELS = {
     "/api/products": "Product added", "/api/products/update": "Product changed", "/api/products/delete": "Product deleted",
@@ -434,7 +434,7 @@ UNDO_LABELS = {
     "/api/team/designations": "Role saved", "/api/team/designations/delete": "Role deleted", "/api/team/messages": "Message sent",
     "/api/team/messages/complete": "Message marked done", "/api/team/messages/delete": "Message deleted",
     "/api/expenses": "Expense added", "/api/expenses/update": "Expense changed", "/api/expenses/delete": "Expense deleted",
-    "/api/customers/update": "Student changed", "/api/customers/delete": "Student deleted", "/api/invoices": "Invoice made", "/api/invoices/delete": "Invoice removed",
+    "/api/customers/update": "Student changed", "/api/customers/delete": "Student deleted", "/api/invoices": "Invoice made", "/api/invoices/send": "Invoice sent", "/api/invoices/delete": "Invoice removed",
     "/api/commissions/payout": "Incentive paid", "/api/commissions/due-date": "Incentive date changed", "/api/settings": "Business details changed",
 }
 _UNDO = {"ready": False}
@@ -699,20 +699,31 @@ async def auth_session(request: Request):
             "owner_name": session["owner_name"] if session["act_as_user_id"] else None}
 
 
+def _clean_tags(value):
+    """Short labels such as Live or Mixing & mastering, each once."""
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    tags = []
+    for item in items:
+        tag = " ".join(str(item).split())[:32]
+        if tag and tag.lower() not in {t.lower() for t in tags}:
+            tags.append(tag)
+    return json.dumps(tags[:10], ensure_ascii=False)
+
+
 @app.get("/api/products")
 async def products(request: Request):
     user, error = await _require_user(request, ("owner", "manager", "employee"))
     if error:
         return error
     rows = await _env(request).DB.prepare(
-        "SELECT id,sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,active "
+        "SELECT id,sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,tags,active "
         "FROM products WHERE active=1 OR ?='owner' ORDER BY active DESC,name"
     ).bind(user["role"]).all()
     general = await _general_rates(_env(request).DB)
     return [{"id": r["id"], "sku": r["sku"], "name": r["name"],
              "product_type": r["product_type"], "price": int(r["price_minor"] or 0) / 100,
              "currency": r["currency"], "installment_allowed": bool(r["installment_allowed"]),
-             "active": bool(r["active"]), "price_set": int(r["price_minor"]) > 0,
+             "active": bool(r["active"]), "price_set": int(r["price_minor"]) > 0, "tags": _json_list(r["tags"] or "[]"),
              **(dict(zip(("commission_rate", "seller_rate", "manager_rate"), _split_of(r, general))) if _sees(user, "commission-percentages") else {})}
             for r in _rows(rows)]
 
@@ -737,9 +748,9 @@ async def create_product(request: Request):
     db = _env(request).DB
     try:
         created = await _first(db.prepare(
-            "INSERT INTO products(sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,active) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id"
-        ).bind(sku, name, kind, price, str(data.get("currency") or "INR")[:3], int(_boolean(data.get("installment_allowed"))), rate, seller_rate, manager_rate, int(price > 0)))
+            "INSERT INTO products(sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,active,tags) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id"
+        ).bind(sku, name, kind, price, str(data.get("currency") or "INR")[:3], int(_boolean(data.get("installment_allowed"))), rate, seller_rate, manager_rate, int(price > 0), _clean_tags(data.get("tags"))))
         await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'created','product',?)").bind(user["id"], created["id"]).run()
     except Exception:
         return JSONResponse({"error": "Product was not saved. Check that its SKU is unique and try again."}, status_code=409)
@@ -754,14 +765,14 @@ async def update_product(request: Request):
     try:
         data = await request.json()
         product_id = int(data.get("id", 0))
-        changed_fields = ("name", "sku", "product_type", "price", "commission_rate", "seller_rate", "manager_rate", "installment_allowed", "active")
+        changed_fields = ("name", "sku", "product_type", "price", "commission_rate", "seller_rate", "manager_rate", "installment_allowed", "active", "tags")
         if product_id < 1 or not any(key in data for key in changed_fields):
             raise ValueError("Choose a product and at least one field to change")
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc) or "Check the product details"}, status_code=400)
     db = _env(request).DB
     product = await _first(db.prepare(
-        "SELECT id,name,sku,product_type,price_minor,commission_rate,seller_rate,manager_rate,installment_allowed,active FROM products WHERE id=?"
+        "SELECT id,name,sku,product_type,price_minor,commission_rate,seller_rate,manager_rate,installment_allowed,active,tags FROM products WHERE id=?"
     ).bind(product_id))
     if not product:
         return JSONResponse({"error": "Product not found"}, status_code=404)
@@ -780,8 +791,8 @@ async def update_product(request: Request):
     except (ValueError, TypeError, InvalidOperation) as exc:
         return JSONResponse({"error": str(exc) or "Check the product details"}, status_code=400)
     try:
-        await db.prepare("UPDATE products SET name=?,sku=?,product_type=?,price_minor=?,commission_rate=?,seller_rate=?,manager_rate=?,installment_allowed=?,active=? WHERE id=?").bind(
-            name, sku, kind, price, rate, seller_rate, manager_rate, installment_allowed, active, product_id).run()
+        await db.prepare("UPDATE products SET name=?,sku=?,product_type=?,price_minor=?,commission_rate=?,seller_rate=?,manager_rate=?,installment_allowed=?,active=?,tags=? WHERE id=?").bind(
+            name, sku, kind, price, rate, seller_rate, manager_rate, installment_allowed, active, _clean_tags(data["tags"]) if "tags" in data else product["tags"], product_id).run()
         await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'updated','product',?)").bind(user["id"], product_id).run()
     except Exception:
         return JSONResponse({"error": "Product was not updated. Check that its SKU is unique and try again."}, status_code=409)
@@ -2462,6 +2473,19 @@ def _designation_json(row):
             "permissions": permissions, "data_permissions": data_permissions, "system": bool(row["is_system"])}
 
 
+async def _widen_manager_role(db):
+    """Once: the ready-made Manager role gets Invoices and the amounts of single payments. Company totals stay with the owner."""
+    if await _setting(db, "manager_role_version", "") == "2":
+        return
+    role = await _first(db.prepare("SELECT id,permissions_json,data_permissions_json FROM designations WHERE is_system=1 AND role_class='manager' LIMIT 1"))
+    steps = [db.prepare("INSERT INTO settings(key,value) VALUES('manager_role_version','2') ON CONFLICT(key) DO UPDATE SET value='2'")]
+    if role:
+        steps.append(db.prepare("UPDATE designations SET permissions_json=?,data_permissions_json=? WHERE id=?").bind(
+            json.dumps(sorted(set(_json_list(role["permissions_json"])) | {"invoices"})),
+            json.dumps(sorted(set(_json_list(role["data_permissions_json"])) | {"invoice-values", "payment-amounts"})), role["id"]))
+    await db.batch(steps)
+
+
 async def _ensure_roles(db):
     """Manager and Employee always exist, also after a reset, so there is always a role to give."""
     have = {r["role_class"] for r in _rows(await db.prepare("SELECT role_class FROM designations WHERE is_system=1").all())}
@@ -2621,6 +2645,20 @@ async def send_team_message(request: Request):
     ).bind(user["id"], recipient_id, title, body, remind_at))
     await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'sent_team_reminder','team_message',?)").bind(user["id"], created["id"]).run()
     return JSONResponse({"id": created["id"]}, status_code=201)
+
+
+@app.post("/api/team/messages/read")
+async def read_team_messages(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    try:
+        person_id = int((await request.json()).get("person_id", 0))
+    except (ValueError, TypeError):
+        return JSONResponse({"error": "Choose a person"}, status_code=400)
+    await _env(request).DB.prepare("UPDATE team_messages SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP),completed_at=CASE WHEN remind_at IS NULL THEN COALESCE(completed_at,CURRENT_TIMESTAMP) ELSE completed_at END "
+                                   "WHERE recipient_id=? AND sender_id=? AND (read_at IS NULL OR completed_at IS NULL AND remind_at IS NULL)").bind(user["id"], person_id).run()
+    return {"ok": True}
 
 
 @app.post("/api/team/messages/complete")
@@ -3339,15 +3377,19 @@ async def _ensure_day_table(db):
                      "start_day TEXT NOT NULL, end_day TEXT NOT NULL, goal INTEGER NOT NULL DEFAULT 0, courses_json TEXT NOT NULL DEFAULT '{}', days_json TEXT NOT NULL DEFAULT '{}', "
                      "note TEXT NOT NULL DEFAULT '', set_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")])
     # Each course carries its own split: how much goes to the seller and how much to the manager above them.
+    wanted = {("products", "seller_rate"): "REAL", ("products", "manager_rate"): "REAL", ("order_items", "seller_rate"): "REAL", ("order_items", "manager_rate"): "REAL",
+              ("products", "tags"): "TEXT", ("invoices", "share_token"): "TEXT", ("invoices", "sent_at"): "TEXT", ("invoices", "sent_via"): "TEXT"}
+
     async def missing_columns():
-        have = {(r["t"], r["c"]) for r in _rows(await db.prepare("SELECT m.name t,p.name c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name IN ('products','order_items') AND p.name IN ('seller_rate','manager_rate')").all())}
-        return [(t, c) for t in ("products", "order_items") for c in ("seller_rate", "manager_rate") if (t, c) not in have]
+        have = {(r["t"], r["c"]) for r in _rows(await db.prepare("SELECT m.name t,p.name c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name IN ('products','order_items','invoices')").all())}
+        return [k for k in wanted if k not in have]
     for table, column in await missing_columns():
         try:
-            await db.prepare(f"ALTER TABLE {table} ADD COLUMN {column} REAL").run()
+            await db.prepare(f"ALTER TABLE {table} ADD COLUMN {column} {wanted[(table, column)]}").run()
         except Exception:
             if (table, column) in await missing_columns():  # otherwise a second worker added it a moment ago
                 raise
+    await _widen_manager_role(db)
     _TARGET_TABLES["ready"] = True
 
 
@@ -4855,7 +4897,7 @@ async def invoices(request: Request):
         scope = " AND o.employee_id=?"
         binds = [user["id"]]
     rows = await db.prepare(
-        "SELECT i.id,i.order_id,i.invoice_no,i.issued_on,i.status,i.invoice_kind,i.installment_id,"
+        "SELECT i.id,i.order_id,i.invoice_no,i.issued_on,i.status,i.invoice_kind,i.installment_id,i.sent_at,i.sent_via,"
         "inst.installment_no,inst.due_date,COALESCE(ip.installment_received_minor,0) installment_received_minor,"
         "o.customer_id,COALESCE(ip.order_no,o.order_no) order_no,COALESCE(ip.currency,o.currency) currency,"
         "COALESCE(ip.customer_name,c.name) customer,COALESCE(ip.total_minor,o.total_minor) total_minor,"
@@ -4881,7 +4923,7 @@ async def invoices(request: Request):
                        "customer": r["customer"], "items": r["item_names"] or "—", "kind": kind,
                        "invoice_kind": r["invoice_kind"] or "order", "installment_id": r["installment_id"],
                        "installment_no": no, "installment_label": label, "due_date": r["due_date"],
-                       "status": r["status"], "currency": r["currency"], "total": _money(total),
+                       "status": r["status"], "sent_at": r["sent_at"], "sent_via": r["sent_via"], "currency": r["currency"], "total": _money(total),
                        "received": _money(received), "balance": _money(max(0, total - received)), "settled": total <= received})
         _hide_unseen(user, result[-1], {"total": "invoice-values", "received": "invoice-values", "balance": "invoice-values"})
     return result
@@ -4969,8 +5011,12 @@ async def create_invoice(request: Request):
     return JSONResponse({"id": invoice["id"], "invoice_no": invoice_no}, status_code=201)
 
 
-async def _invoice_detail(request: Request, invoice_id: int):
-    user, error = await _require_user(request, ("owner", "manager", "employee"))
+async def _invoice_detail(request: Request, invoice_id: int, shared=False):
+    if shared:  # the student's own link was checked before this
+        user, error = {"id": 0, "role": "owner"}, None
+        await _ensure_day_table(_env(request).DB)
+    else:
+        user, error = await _require_user(request, ("owner", "manager", "employee"))
     if error:
         return None, error
     if not _sees(user, "invoice-values"):
@@ -5140,9 +5186,9 @@ def _invoice_html(data, design=None):
         "main{max-width:820px;margin:0 auto;padding:46px 50px 40px}header{display:flex;justify-content:space-between;gap:24px;align-items:flex-start}.who{display:flex;gap:14px;align-items:center}.logo,.mark{width:54px;height:54px;border-radius:13px;object-fit:contain;flex:none}.mark{display:grid;place-items:center;background:var(--a);color:#fff;font-size:25px;font-weight:700}"
         ".who b{font-size:19px;letter-spacing:-.02em}.who small{display:block}small,.note{color:#5b6473;font-size:13px}td small{display:block}a{color:inherit}h1{margin:0;font-size:34px;line-height:1;letter-spacing:-.04em;text-align:right}.no{text-align:right;margin-top:7px;color:#5b6473}"
         ".vu{height:9px;margin:30px 0;background:repeating-linear-gradient(90deg,var(--a) 0 7px,transparent 7px 10px)}.facts{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:22px}.facts div>span:first-child{display:block;color:#5b6473;font-size:13px;margin-bottom:3px}.facts b{font-size:16px}.facts small{display:block}"
-        ".s{display:inline-block;padding:3px 12px;border-radius:20px;font-size:14px;font-weight:650}.s.due{background:#fdecec;color:#a81320}.s.part{background:#fff3dc;color:#7d4a00}.s.ok,.paid{background:#e2f6ec;color:#0a6b3f}.paid{font-style:normal;padding:1px 9px;border-radius:12px;font-size:13px}"
+        ".s{display:inline-block;padding:3px 12px;border-radius:20px;font-size:14px;font-weight:650}.s.due{background:#fdecec;color:#a81320}.s.part{background:#f6f0dc;color:#5f4e16}.s.ok,.paid{background:#e2f6ec;color:#0a6b3f}.paid{font-style:normal;padding:1px 9px;border-radius:12px;font-size:13px}"
         "table{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums}th{text-align:left;font-weight:500;font-size:13px;color:#5b6473;padding:8px 10px 8px 0;border-bottom:1.5px solid #14171f}td{padding:12px 10px 12px 0;border-bottom:1px solid #e6e9ee;vertical-align:top}.r{text-align:right;padding-right:0!important;padding-left:10px}h2{font-size:16px;margin:34px 0 0;letter-spacing:-.01em}.items{margin-top:34px}"
-        ".sum{width:310px;max-width:100%;margin:26px 0 0 auto;font-variant-numeric:tabular-nums}.sum div{display:flex;justify-content:space-between;padding:5px 0;color:#5b6473}.sum b{color:#14171f}.sum .grand{border-top:1px solid #e6e9ee;margin-top:7px;padding-top:12px;font-size:18px;color:#14171f}.left{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding:15px 18px;border-radius:13px;background:var(--a);color:#fff}.left b{font-size:25px;letter-spacing:-.03em;color:#fff}.left.ok{background:#0b7f49}"
+        ".sum{width:310px;max-width:100%;margin:26px 0 0 auto;font-variant-numeric:tabular-nums}.sum div{display:flex;justify-content:space-between;padding:5px 0;color:#5b6473}.sum b{color:#14171f}.sum .grand{border-top:1px solid #e6e9ee;margin-top:7px;padding-top:12px;font-size:18px;color:#14171f}.sum .left{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding:15px 18px;border-radius:13px;background:var(--a);color:#fff}.left b{font-size:25px;letter-spacing:-.03em;color:#fff}.sum .left.ok{background:#0b7f49}"
         "footer{margin-top:44px;padding-top:16px;border-top:1px solid #e6e9ee;color:#5b6473;font-size:14px}.classic .vu{height:2px;background:#14171f}@media(max-width:620px){main{padding:24px 16px}h1{font-size:25px}.facts{grid-template-columns:1fr 1fr}.wrap{overflow-x:auto}.wrap table{min-width:480px}}@page{margin:12mm}@media print{main{padding:0;max-width:none}tr{break-inside:avoid}}")
     return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + esc(data["invoice_no"]) + "</title><style>" + css + "</style></head><body class='" + ("classic" if classic else "studio") + "'><main>"
         "<header><div class='who'>" + logo + "<div><b>" + esc(data["business_name"]) + "</b><small>" + " &middot; ".join(contact) + "</small></div></div><div><h1>Invoice</h1><div class='no'>" + esc(data["invoice_no"]) + "</div></div></header><div class='vu'></div>"
@@ -5168,6 +5214,48 @@ async def invoice_preview(invoice_id: int, request: Request):
         "recipient_hint": masked, "can_send": False,
         "send_block_reason": "Hosted email delivery has not been connected yet.",
         "pay_link_expected": float(detail["balance"]) > 0}
+
+
+@app.post("/api/invoices/send")
+async def send_invoice(request: Request):
+    """Makes the invoice ready to go: a private link for the student, and a note of when and how it was sent."""
+    try:
+        data = await request.json()
+        invoice_id, via = int(data.get("invoice_id", 0)), str(data.get("via") or "whatsapp")
+        if via not in ("whatsapp", "email", "link"):
+            raise ValueError
+    except (ValueError, TypeError):
+        return JSONResponse({"error": "Choose an invoice and how to send it"}, status_code=400)
+    detail, error = await _invoice_detail(request, invoice_id)
+    if error:
+        return error
+    user = await _signed_in_user(request)
+    db = _env(request).DB
+    row = await _first(db.prepare("SELECT share_token,status FROM invoices WHERE id=?").bind(invoice_id))
+    if row["status"] == "void":
+        return JSONResponse({"error": "This invoice was cancelled"}, status_code=409)
+    token = row["share_token"] or secrets.token_urlsafe(24)
+    await db.batch([
+        db.prepare("UPDATE invoices SET share_token=?,sent_at=CURRENT_TIMESTAMP,sent_via=?,status=CASE WHEN status IN ('draft','issued','send_failed') THEN 'sent' ELSE status END WHERE id=?").bind(token, via, invoice_id),
+        db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'sent','invoice',?)").bind(user["id"], invoice_id)])
+    contact = _sees(user, "student-contacts")
+    return {"ok": True, "path": f"/api/i/{token}", "invoice_no": detail["invoice_no"], "customer": detail["customer"].get("name") or "",
+            "phone": (detail["customer"].get("phone") or "") if contact else "", "email": (detail["customer"].get("email") or "") if contact else "",
+            "total": detail["total"], "received": detail["received"], "balance": detail["balance"]}
+
+
+@app.get("/api/i/{token}")
+async def shared_invoice(token: str, request: Request):
+    """The invoice as the student sees it. Only someone with the link can open it, and it always shows the latest payments."""
+    page = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
+    db = _env(request).DB
+    await _ensure_day_table(db)
+    row = await _first(db.prepare("SELECT id FROM invoices WHERE share_token=? AND status!='void'").bind(token)) if 20 <= len(token) <= 64 else None
+    detail, error = await _invoice_detail(request, row["id"], shared=True) if row else (None, True)
+    if error:
+        return HTMLResponse("<!doctype html><meta name='viewport' content='width=device-width'><title>Invoice</title><p style='font:18px system-ui;padding:40px;text-align:center'>This invoice link is not valid any more. Please ask OFFTune for a new one.</p>", status_code=404, headers=page)
+    return HTMLResponse(_invoice_html(detail, await _invoice_design(db)), headers=page)
 
 
 @app.get("/api/invoices/{invoice_id}")
@@ -5349,7 +5437,7 @@ async def update_owner_profile(request: Request):
 
 @app.post("/api/auth/reset-password")
 async def reset_owner_password(request: Request):
-    user, error = await _require_user(request, ("owner",))
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
     if error:
         return error
     try:
@@ -5357,7 +5445,7 @@ async def reset_owner_password(request: Request):
         password = str(data.get("password", ""))
         if len(password) < 12:
             raise ValueError("Use a password with at least 12 characters")
-        owner = await _first(_env(request).DB.prepare("SELECT password_hash FROM users WHERE id=? AND role='owner'").bind(user["id"]))
+        owner = await _first(_env(request).DB.prepare("SELECT password_hash FROM users WHERE id=? AND is_active=1").bind(user["id"]))
         if not owner or not await _password_matches(str(data.get("current_password", "")), str(owner["password_hash"])):
             return JSONResponse({"error": "Current password is incorrect"}, status_code=401)
         new_hash = await _hash_password(password)
@@ -5574,7 +5662,7 @@ AI_ACTION_GUIDE = (
     "plan_target edits weeks or days and needs user_id, month (YYYY-MM) and weeks[{week_start (a Monday), target}] or weeks[{week_start, days:{YYYY-MM-DD:count}}]; "
     "reschedule_target needs user_id, from_month, to_month; delete_target needs user_id, month; "
     "update_followup needs installment_id and outcome (contacted, no_answer, call_back, not_ready, promised, rescheduled, paid_later), optional reason, plus followup_at for call_back/no_answer/not_ready/rescheduled/paid_later and promised_date for promised/paid_later; "
-    "add_product needs name and price; optional sku (made by the app), product_type (course, sample_pack or digital_product), installment_allowed, and the incentive: commission_rate is the total %, seller_rate is the employee's part and manager_rate the manager's part (6 alone means 3 and 3); update_product needs id and only the changed fields; archive_product stops selling it; delete_product needs id; "
+    "add_product needs name and price; optional sku (made by the app), product_type (course, sample_pack or digital_product), installment_allowed, tags (a list of short labels such as Live, Pre-recorded, Mixing & mastering), and the incentive: commission_rate is the total %, seller_rate is the employee's part and manager_rate the manager's part (6 alone means 3 and 3); update_product needs id and only the changed fields; archive_product stops selling it; delete_product needs id; "
     "add_batch needs name and product_id; update_batch needs id and only changed fields; remove_batch needs id; assign_order_batches needs order_id and assignments; "
     "record_expense needs description and amount; optional spent_on, category, method; update_expense needs id and only the changed fields; delete_expense needs id; "
     "pay_incentive needs user_id and amount; update_incentive_due_date needs event_id and due_date; "
