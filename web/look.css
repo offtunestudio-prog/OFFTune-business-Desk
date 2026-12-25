@@ -20,16 +20,46 @@
   --acc-ink:color-mix(in srgb,var(--g3) 80%,#fff);--tint:color-mix(in srgb,var(--g1) 26%,var(--surface));
   --panel:var(--surface);--hero:var(--surface);--shade:none;--lift:0 22px 54px -18px rgba(0,0,0,.85)}
 html,html body{background:var(--bg)!important}
-#fx{background:none!important}#fx>i{display:none!important}
+#fx{background:none!important}
 /* One quiet wash of colour behind the page. It does not move. */
 #fx::before{content:"";position:absolute;inset:0;background:radial-gradient(1100px 620px at 8% 108%,color-mix(in srgb,var(--g1) 17%,transparent),transparent 70%)}
 :root:not([data-theme=dark]) #fx::before{opacity:.75}[data-glow=soft] #fx::before{opacity:.45}[data-glow=off] #fx::before{display:none}
 
-/* Nothing jumps away from the cursor, and nothing shimmers. */
-.b:hover:not(:disabled),body .button:hover:not(:disabled),.ib:hover:not(:disabled),.stat:hover,button.stat:hover,.li.tap:hover,.nl:hover,.gc:hover,.tc:hover,.pick:hover,.today>button:hover,.days>div:hover,button.dc:not(:disabled):hover,.set>nav button:hover,.dex-hi button:hover,li:hover>.face,#avatar:hover,body .brand:hover img,.nl:hover .ic,.b:hover .ic,.ib:hover .ic,.li.tap:hover>.ic,body .modal-close:hover{transform:none!important}
-.ib.flip:hover .ic,.ib.flip .ic{transform:rotate(180deg)!important}
-.b:active,body .button:active{transform:translateY(1px)!important}
-.card::before,.stat::before,.card::after,.stat::after,.b.p::after,body .button.primary::after,.rip{display:none!important}
+/* Hover. A thing grows from its middle or its inside moves. Its edge never slips from under the cursor, so nothing flickers. */
+#gold{position:fixed;inset:0;z-index:58;width:100%;height:100%;pointer-events:none}
+#fx>b{background:radial-gradient(circle,color-mix(in srgb,var(--g1) 26%,transparent),color-mix(in srgb,var(--g1) 9%,transparent) 38%,transparent 70%)}
+.card,.stat,.gc,.tc,.prod,.fg,.aim,.pc,.ms{position:relative}
+.card::after,.stat::after,.gc::after,.tc::after,.prod::after,.fg::after,.aim::after,.pc::after,.ms::after{content:"";position:absolute;inset:0;z-index:3;padding:1.4px;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(230px circle at var(--mx,50%) var(--my,0),color-mix(in srgb,var(--g3) 30%,#fff),var(--g3) 34%,color-mix(in srgb,var(--g3) 52%,var(--surface)) 62%,transparent 78%);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .3s}
+.card:hover::after,.stat:hover::after,.gc:hover::after,.tc:hover::after,.prod:hover::after,.fg:hover::after,.aim:hover::after,.pc:hover::after,.ms:hover::after{opacity:1}
+.card::before,.stat::before{background:radial-gradient(300px circle at var(--mx,50%) var(--my,0),color-mix(in srgb,var(--g3) 9%,transparent),transparent 70%)}.card.hero::before{background:radial-gradient(420px circle at var(--mx,50%) var(--my,0),rgba(255,247,226,.045),transparent 70%);z-index:-1}
+.card.hero .stat::before{background:radial-gradient(260px circle at var(--mx,50%) var(--my,0),rgba(255,247,226,.05),transparent 70%)}
+.card:hover,.stat:hover{border-color:var(--line2)}
+button.stat,.gc,.tc,.prod,.pc,.theme,.today>button{transition:transform .22s cubic-bezier(.2,.8,.3,1),border-color .25s,box-shadow .35s!important}
+button.stat:hover,.gc:hover,.tc:hover,.prod:hover,.pc:hover,.theme:hover,.today>button:hover{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.022)!important;z-index:5;border-color:var(--hair);box-shadow:0 26px 48px -26px rgba(0,0,0,.9),0 0 34px -16px color-mix(in srgb,var(--g3) 70%,transparent)!important}
+.tc:has(.pop[open]){transform:none!important;z-index:9}
+.stat:not(button):hover,.days>div:hover,button.dc:not(:disabled):hover,.dex-hi button:hover,body .modal-close:hover{transform:none}
+.stat:hover strong,.fig:hover strong,.og3 button:hover b,.gc:hover dd,.tc:hover dd{text-shadow:0 0 22px color-mix(in srgb,var(--g3) 45%,transparent)}.stat strong,.fig strong,.og3 b{transition:text-shadow .3s}
+button.dc:not(:disabled):hover,.pick:hover,.tgp:hover,.mp-g button:hover,.emi-o button:hover,.og3 button:hover,.mx:hover,button.ebx:hover{transform:scale(1.035);border-color:var(--hair);z-index:2}.pick,.tgp,.mp-g button,.emi-o button,.og3 button,.mx,button.ebx{transition:transform .2s cubic-bezier(.2,.9,.3,1.3),border-color .2s,background .2s}
+/* Buttons: a band of light crosses, the icon answers */
+.b,body .button,.ib{transition:transform .22s cubic-bezier(.2,.9,.3,1.3),border-color .2s,box-shadow .3s,background .2s,filter .2s}
+.b:hover:not(:disabled),body .button:hover:not(:disabled){transform:scale(1.035);border-color:var(--hair);box-shadow:0 12px 24px -16px rgba(0,0,0,.9)}.b.g:hover:not(:disabled){transform:none}
+.b.p,body .button.primary{position:relative;overflow:hidden}.b.p::after,body .button.primary::after{content:"";position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(105deg,transparent 34%,rgba(255,250,235,.1) 42%,rgba(255,250,235,.42) 50%,rgba(255,250,235,.1) 58%,transparent 66%);transform:translateX(-115%);transition:none}.b.p:hover::after,body .button.primary:hover::after{transform:translateX(115%);transition:transform .7s cubic-bezier(.3,.6,.3,1)}
+.b.p:hover:not(:disabled),body .button.primary:hover:not(:disabled){box-shadow:0 14px 30px -14px var(--g1),0 0 0 1px var(--hair),0 0 26px -12px var(--g3)}
+.b .ic,.ib .ic,.nl .ic,.nl span,.li>*,.today .ico .ic{transition:transform .25s cubic-bezier(.2,.9,.3,1.4),color .2s}.b:hover:not(:disabled) .ic{transform:scale(1.18) rotate(-6deg)}
+.ib:hover:not(:disabled){transform:none}.ib:hover:not(:disabled) .ic{transform:scale(1.24) rotate(-8deg);color:var(--gold)}.ib.flip .ic{transform:rotate(180deg)!important}
+/* Menu, lists, names */
+.nl{position:relative;overflow:hidden}.nl.out{overflow:visible}.nl:hover{transform:none}.nl:hover .ic{transform:translateX(4px) scale(1.18) rotate(-6deg);color:var(--gold)}.nl:hover span{transform:translateX(5px)}.nl.on:hover .ic,.nl.on:hover span{transform:none}.nl::after{content:"";position:absolute;left:0;top:22%;bottom:22%;width:3px;border-radius:0 3px 3px 0;background:var(--g3);transform:scaleY(0);transition:transform .25s cubic-bezier(.2,.9,.3,1.3)}.nl:not(.on):hover::after{transform:none}
+.li.tap:hover{transform:none}.li.tap:hover>*{transform:translateX(4px)}.li.tap:hover>.li-side{transform:none}.li:hover>.face,#avatar:hover{transform:scale(1.12);border-color:var(--g3)}
+.li,.tw tbody tr{transition:background .2s,box-shadow .25s}.li:hover,.tw tbody tr:hover{box-shadow:inset 3px 0 0 var(--hair)}.grid12 tbody tr:hover,.sheet tbody tr:hover{box-shadow:none}
+body .student-profile-link{background-image:linear-gradient(var(--edge),var(--edge))}
+.today>button:hover .ico .ic{transform:scale(1.25) rotate(-8deg)}.prod-i{transition:transform .3s cubic-bezier(.2,.9,.3,1.4)}.prod:hover .prod-i,.crs:hover .crs-h>i{transform:rotate(-8deg) scale(1.1)}.crs-h>i{transition:transform .3s}
+.set>nav button:hover{transform:none;box-shadow:inset 3px 0 0 var(--g3)}.theme:hover i{filter:brightness(1.18)}
+body .brand:hover img{transform:rotate(-6deg) scale(1.06)}body .modal-close{transition:color .2s,background .2s}body .modal-close:hover{color:var(--gold)}
+.eq-c:hover>i,.pr-c:hover>span i,.stk-c:hover>span{box-shadow:0 0 0 1px var(--hair)}.dn-s:hover{filter:brightness(1.15)}
+.b:active:not(:disabled),body .button:active{transform:scale(.97)!important}.rip{display:none!important}
+[data-motion=off] :is(.b,.button,.ib,.nl,.li,.stat,.gc,.tc,.prod,.pc,.theme,.pick,.tgp,.mx,.ebx,.dc,.today>button,.og3 button,.mp-g button,.emi-o button),[data-motion=off] :is(.b,.ib,.nl,.li.tap,.prod,.today>button):hover :is(.ic,span,.prod-i),[data-motion=off] .li.tap:hover>*{transform:none!important}[data-motion=off] .b.p::after{display:none}
+@media (hover:none){.b:hover:not(:disabled),button.stat:hover,.gc:hover,.tc:hover,.prod:hover,.pc:hover,.today>button:hover,.og3 button:hover,.pick:hover,.tgp:hover,.mp-g button:hover{transform:none!important}.card::after,.stat::after,.gc::after,.tc::after,.prod::after,.fg::after,.aim::after,.pc::after,.ms::after,.card::before,.stat::before{display:none}}
+
 .none .ic{animation:none!important}
 .in>*,.in .hb,.in .stat,.in .list.big>.li,.in tbody tr{animation:none}.in{animation:page .18s ease-out}@keyframes page{from{opacity:.001}}
 body .modal-backdrop{backdrop-filter:none;background:rgba(6,3,4,.78);animation:page .12s}body .modal{animation:page .14s;background:var(--surface);border-color:var(--line2)}
@@ -51,10 +81,8 @@ body .topbar{background:var(--bg)}
 .card.hero .stat,.card.hero .seg{background:rgba(8,4,5,.44)!important;border-color:rgba(245,236,220,.11)}.card.hero .seg button{color:var(--soft)}.card.hero .seg button.on,:root[data-theme=dark] .card.hero .seg button.on{background:rgba(8,4,5,.8);color:#fff;box-shadow:inset 0 0 0 1px var(--hair)}
 .card.hero .eq-c>i{background:rgba(245,236,220,.09)}.card.hero .eq-c>i::after{background:linear-gradient(0deg,color-mix(in srgb,var(--g3) 74%,#4d4222),color-mix(in srgb,var(--g3) 72%,#fff))}.card.hero .mtr::after,.card.hero .ring::after{background:var(--g3)}.card.hero .ring::after{background:conic-gradient(var(--g3) calc(var(--rp)*360deg),transparent 0)}.card.hero .mtr,.card.hero .cash{background:rgba(245,236,220,.2)!important}
 .card.hero .b:not(.p){background:rgba(14,7,9,.36);border-color:rgba(245,236,220,.25);color:#fff}.card.hero .b.p{background:var(--ink-foil)!important;border-color:transparent;color:#21150a}
-.stat:hover,button.stat:hover,.gc:hover,button.dc:not(:disabled):hover,.b:hover:not(:disabled),body .button:hover:not(:disabled){box-shadow:none}
-button.stat:hover,.gc:hover,.tc:hover{border-color:var(--line2)}
 .b.p,body .button.primary,.me,.nb,body #notification-count{background:var(--grad)!important;border-color:var(--hair)!important;color:var(--on-accent);transition:filter .15s}
-.b.p:hover:not(:disabled),body .button.primary:hover:not(:disabled){filter:brightness(1.12);box-shadow:none}
+.b.p:hover:not(:disabled),body .button.primary:hover:not(:disabled){filter:brightness(1.1)}
 .li:hover,.tw tbody tr:hover{background:var(--raise)}
 .face,body #avatar.face{background:var(--raise);color:var(--soft);border:1px solid var(--line)}
 .tag.info{color:var(--soft);background:var(--raise)}

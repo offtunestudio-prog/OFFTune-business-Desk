@@ -63,10 +63,10 @@ const allowed=page=>isOwner()||page==="overview"||(state.user?.permissions||[]).
 /* The first colour (and the middle one, if there are three) make the gradient. The last is the fine gold touch: hairlines, tips and the main figure.
    The two are never blended into each other, because red blended with gold turns orange. */
 const THEMES=[["Red and certificate gold",["#a30f26","#d2b872"]],["Black and gold",["#2b2427","#d2b872"]],["Maroon and antique gold",["#6e0f1f","#bfa662"]],["Royal red and ivory",["#b3122d","#efe6cf"]],["Wine, ruby and gold",["#5a0a18","#a8102a","#d2b872"]],["Emerald and gold",["#0b5f47","#d2b872"]],["Plum and gold",["#4f1f63","#d2b872"]],["Graphite and silver",["#3a3d42","#c9ccd1"]]];
-const PREF_DEFAULT={look:3,grad:THEMES[0][1],glow:"rich",theme:"dark",accent:"#a30f26",density:"comfortable",motion:true,particles:false,side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
+const PREF_DEFAULT={look:4,grad:THEMES[0][1],glow:"rich",theme:"dark",accent:"#a30f26",density:"comfortable",motion:true,particles:true,side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
 let prefs=structuredClone(PREF_DEFAULT),prefTimer=null;
 try{prefs=mergePrefs(JSON.parse(localStorage.getItem("offtune-prefs")||"{}"));}catch{}
-function mergePrefs(p){if(p&&typeof p==="object"&&Object.keys(p).length&&p.look!==3)p={...p,look:3,grad:PREF_DEFAULT.grad,glow:"rich",particles:false};   // everyone starts once with the new look, then chooses freely
+function mergePrefs(p){if(p&&typeof p==="object"&&Object.keys(p).length&&p.look!==4)p={...p,...(p.look===3?{}:{grad:PREF_DEFAULT.grad,glow:"rich"}),look:4,particles:true};   // everyone meets the gold once, and keeps the colours they chose
   const m={...structuredClone(PREF_DEFAULT),...(p&&typeof p==="object"?p:{})};m.dex={...PREF_DEFAULT.dex,...(m.dex||{})};if(!Array.isArray(m.grad)||m.grad.length<2||m.grad.length>3||m.grad.some(c=>!/^#[0-9a-f]{6}$/i.test(c)))m.grad=[...PREF_DEFAULT.grad];m.accent=m.grad[0];for(const k of ["navHidden","navOrder","homeOrder","homeHidden"])if(!Array.isArray(m[k]))m[k]=[];return m;}
 function applyPrefs(){
   const root=document.documentElement,dark=prefs.theme==="auto"?matchMedia("(prefers-color-scheme: dark)").matches:prefs.theme==="dark";
@@ -224,7 +224,7 @@ function customizeBody(){
     <div class="cz-b"><h4>Gradient light</h4><div class="picks">${pick("glow","rich","Rich")}${pick("glow","soft","Soft")}${pick("glow","off","Off")}</div></div>
     <div class="cz-b"><h4>Spacing</h4><div class="picks">${pick("density","comfortable","Roomy")}${pick("density","compact","Compact")}</div></div>
     <div class="cz-b"><h4>Movement</h4><div class="picks">${pick("motion","true","On")}${pick("motion","false","Off")}</div></div>
-    <div class="cz-b"><h4>Particles and cursor light</h4><div class="picks">${pick("particles","true","On")}${pick("particles","false","Off")}</div></div>
+    <div class="cz-b"><h4>Gold particles</h4><div class="picks">${pick("particles","true","On")}${pick("particles","false","Off")}</div></div>
     <div class="cz-b"><h4>Open first</h4><select data-start aria-label="Section that opens first">${nav.map(i=>`<option value="${i.id}" ${prefs.start===i.id?"selected":""}>${esc(i.label)}</option>`).join("")}</select></div>
     <div class="cz-two"><div class="cz-b"><h4>Menu</h4><ul class="ord">${order.map((id,ix)=>rowItem("nav",id,NAV_META[id][0],prefs.navHidden.includes(id),!ix,ix===order.length-1,id==="overview"||id==="settings")).join("")}</ul></div>
     <div class="cz-b"><h4>Home screen</h4><ul class="ord">${home.map((id,ix)=>rowItem("home",id,HOME_BLOCKS[id],prefs.homeHidden.includes(id),!ix,ix===home.length-1)).join("")}</ul></div></div>
