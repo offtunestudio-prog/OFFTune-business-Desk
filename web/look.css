@@ -27,7 +27,7 @@ html,html body{background:var(--bg)!important}
 
 /* Hover. A thing grows from its middle or its inside moves. Its edge never slips from under the cursor, so nothing flickers. */
 #gold{position:fixed;inset:0;z-index:58;width:100%;height:100%;pointer-events:none}
-#fx>b{background:radial-gradient(circle,color-mix(in srgb,var(--g1) 26%,transparent),color-mix(in srgb,var(--g1) 9%,transparent) 38%,transparent 70%)}
+#fx>b{background:radial-gradient(circle,color-mix(in srgb,var(--g1) 20%,transparent),color-mix(in srgb,var(--g1) 7%,transparent) 38%,transparent 70%)}
 .card,.stat,.gc,.tc,.prod,.fg,.aim,.pc,.ms{position:relative}
 .card::after,.stat::after,.gc::after,.tc::after,.prod::after,.fg::after,.aim::after,.pc::after,.ms::after{content:"";position:absolute;inset:0;z-index:3;padding:1.4px;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(230px circle at var(--mx,50%) var(--my,0),color-mix(in srgb,var(--g3) 30%,#fff),var(--g3) 34%,color-mix(in srgb,var(--g3) 52%,var(--surface)) 62%,transparent 78%);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .3s}
 .card:hover::after,.stat:hover::after,.gc:hover::after,.tc:hover::after,.prod:hover::after,.fg:hover::after,.aim:hover::after,.pc:hover::after,.ms:hover::after{opacity:1}
