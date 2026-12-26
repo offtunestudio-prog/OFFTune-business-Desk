@@ -64,7 +64,7 @@ async def _fetch(url, **kwargs):
 
 
 workers = types.ModuleType("workers")
-workers.asgi = types.SimpleNamespace(entrypoint=lambda app: app)
+workers.asgi = types.SimpleNamespace(entrypoint=lambda app: type("Entry", (), {"app": app}))
 workers.fetch = _fetch
 sys.modules["workers"] = workers
 

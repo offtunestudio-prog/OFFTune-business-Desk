@@ -57,7 +57,7 @@ const iconBtn=(icon,label,attr,cls="")=>`<button type="button" class="ib ${cls}"
 const card2=(title,body,right="",cls="")=>`<section class="card ${cls}"><header><h3>${esc(title)}</h3><div class="row">${right}</div></header>${body}</section>`;
 const student=(id,name)=>`<strong class="student-profile-link" role="button" tabindex="0" data-student-profile="${id}">${esc(name)}</strong>`;
 const isOwner=()=>state.user?.role==="owner",isManager=()=>state.user?.role==="manager",isEmployee=()=>state.user?.role==="employee";
-const allowed=page=>isOwner()||page==="overview"||(state.user?.permissions||[]).includes(page==="my-goals"?"targets":page);
+const allowed=page=>isOwner()||page==="overview"||page==="reminders"||(state.user?.permissions||[]).includes(page==="my-goals"?"targets":page);
 
 /* ---------- Display settings (saved per person) ---------- */
 /* The first colour (and the middle one, if there are three) make the gradient. The last is the fine gold touch: hairlines, tips and the main figure.
@@ -138,7 +138,7 @@ navItems=function(){
 };
 renderNav=function(){
   const items=navItems(),byId=new Map(items.map(i=>[i.id,i])),custom=prefs.navOrder.filter(id=>byId.has(id));
-  const link=i=>`<button type="button" class="nl ${state.page===i.id?"on":""}" data-page="${i.id}" title="${esc(i.label)}" ${state.page===i.id?'aria-current="page"':""}>${ic(i.icon)}<span>${esc(i.label)}</span>${i.id==="messages"?'<b class="nb hidden" id="nav-unread"></b>':""}</button>`;
+  const link=i=>`<button type="button" class="nl ${state.page===i.id?"on":""}" data-page="${i.id}" title="${esc(i.label)}" ${state.page===i.id?'aria-current="page"':""}>${ic(i.icon)}<span>${esc(i.label)}</span>${i.id==="messages"?'<b class="nb hidden" id="nav-unread"></b>':i.id==="reminders"?'<b class="nb hidden" id="nav-rings"></b>':""}</button>`;
   const show=id=>byId.has(id)&&(!prefs.navHidden.includes(id)||id===state.page);
   $("#nav").innerHTML=custom.length?[...custom,...items.map(i=>i.id).filter(id=>!custom.includes(id))].filter(show).map(id=>link(byId.get(id))).join("")
     :NAV_GROUPS.map(([label,ids])=>{const list=ids.filter(show);return list.length?`<div class="ng">${label?`<p>${label}</p>`:""}${list.map(id=>link(byId.get(id))).join("")}</div>`:"";}).join("");

@@ -422,9 +422,9 @@ UNDO_TABLES = (
     "commission_events", "commission_payouts", "commission_payout_allocations", "manager_incentive_rules", "invoices", "invoice_profiles", "invoice_items",
     "razorpay_payment_links", "razorpay_receipts", "targets", "target_week_allocations", "target_course_targets", "target_course_week_allocations",
     "target_conversion_reports", "target_day_allocations", "target_details", "target_day_checks", "target_self_goals", "target_periods",
-    "team_messages", "designations", "settings", "users",
+    "team_messages", "reminders", "designations", "settings", "users",
 )
-UNDO_SKIP = ("/api/auth/", "/api/team/messages/read", "/api/profile", "/api/preferences", "/api/undo", "/api/data/", "/api/ai/", "/api/settings/ai", "/api/settings/voice-key",
+UNDO_SKIP = ("/api/auth/", "/api/push/", "/api/reminders/answer", "/api/reminders/voice", "/api/team/messages/read", "/api/profile", "/api/preferences", "/api/undo", "/api/data/", "/api/ai/", "/api/settings/ai", "/api/settings/voice-key",
              "/api/settings/logo", "/api/team/preview", "/api/team/reset-password")
 UNDO_LABELS = {
     "/api/products": "Product added", "/api/products/update": "Product changed", "/api/products/delete": "Product deleted", "/api/tags": "Tags changed",
@@ -433,7 +433,7 @@ UNDO_LABELS = {
     "/api/installments/update": "Follow-up updated", "/api/payments": "Payment recorded", "/api/payments/update": "Payment changed", "/api/payments/delete": "Payment deleted",
     "/api/team": "Person added", "/api/team/profile": "Person changed", "/api/team/update": "Manager changed", "/api/team/status": "Access changed", "/api/team/delete": "Person removed",
     "/api/team/designations": "Role saved", "/api/team/designations/delete": "Role deleted", "/api/team/messages": "Message sent",
-    "/api/team/messages/complete": "Message marked done", "/api/team/messages/delete": "Message deleted",
+    "/api/team/messages/complete": "Message marked done", "/api/reminders": "Reminder saved", "/api/reminders/done": "Reminder marked done", "/api/reminders/delete": "Reminder deleted", "/api/team/messages/delete": "Message deleted",
     "/api/expenses": "Expense added", "/api/expenses/update": "Expense changed", "/api/expenses/delete": "Expense deleted",
     "/api/customers/update": "Student changed", "/api/customers/delete": "Student deleted", "/api/invoices": "Invoice made", "/api/invoices/send": "Invoice sent", "/api/invoices/delete": "Invoice removed",
     "/api/commissions/payout": "Incentive paid", "/api/commissions/due-date": "Incentive date changed", "/api/settings": "Business details changed",
@@ -531,7 +531,7 @@ async def _ensure_undo(db):
 async def _undo_subject(db, group):
     """A name a person recognises: whose sale, payment or expense this was."""
     rows = _rows(await db.prepare("SELECT tbl,op,pk,cols,old FROM undo_log WHERE grp=? ORDER BY id LIMIT 40").bind(group).all())
-    fields = {"customers": "name", "expenses": "description", "products": "name", "batches": "name", "users": "name", "designations": "name", "team_messages": "title"}
+    fields = {"customers": "name", "expenses": "description", "products": "name", "batches": "name", "users": "name", "designations": "name", "team_messages": "title", "reminders": "title"}
     for table, field in fields.items():
         for r in (x for x in rows if x["tbl"] == table):
             if r["op"] != "i":
@@ -655,6 +655,427 @@ async def undo_change(request: Request):
     except Exception:
         return JSONResponse({"error": "Something added later still uses this record, so it cannot be undone on its own. Undo the later change first."}, status_code=409)
     return {"ok": True, "id": group["target"] if redo else group["id"], "undone": not redo, "change": group["label"]}
+
+
+# ---------------------------------------------------------------------------
+# Reminders that ring like a phone call, twice on the day. The open app rings by itself; a clock that runs every
+# minute wakes phones and computers where the app is closed.
+# ---------------------------------------------------------------------------
+TEAM_OF = ("WITH RECURSIVE team(id) AS (SELECT id FROM users WHERE manager_id=? AND is_active=1 "
+           "UNION ALL SELECT u.id FROM users u JOIN team t ON u.manager_id=t.id WHERE u.is_active=1) ")
+REMINDER_SQL = (
+    "SELECT r.*,CASE WHEN r.on_due=1 AND i.id IS NOT NULL THEN i.due_date ELSE r.day END rings_on,u.name for_name,b.name by_name,"
+    "i.installment_no,i.amount_minor,o.order_no,o.installment_count,o.status order_status,c.name student,c.phone student_phone,o.customer_id,"
+    "(SELECT COALESCE(SUM(a.amount_minor),0) FROM payment_allocations a WHERE a.installment_id=r.installment_id) paid_minor "
+    "FROM reminders r JOIN users u ON u.id=r.user_id LEFT JOIN users b ON b.id=r.created_by LEFT JOIN installments i ON i.id=r.installment_id "
+    "LEFT JOIN orders o ON o.id=i.order_id LEFT JOIN customers c ON c.id=o.customer_id ")
+PUSH_HOSTS = ("fcm.googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com")
+RING_VOICES = ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
+
+
+def _clock():
+    """Now in India, to the minute."""
+    return (datetime.now(timezone.utc) + timedelta(minutes=330)).strftime("%Y-%m-%dT%H:%M")
+
+
+def _time_of_day(value, name):
+    try:
+        return datetime.strptime(str(value).strip()[:5], "%H:%M").strftime("%H:%M")
+    except ValueError:
+        raise ValueError(f"Choose the time of the {name} call")
+
+
+def _second_time(first):
+    """Two hours after the first call, but not past nine in the evening; late reminders get fifteen minutes."""
+    minutes = int(first[:2]) * 60 + int(first[3:5])
+    later = min(minutes + 120, 21 * 60)
+    if later < minutes + 15:
+        later = min(minutes + 15, 23 * 60 + 59)
+    return f"{later // 60:02d}:{later % 60:02d}"
+
+
+def _payment_settled(row):
+    return bool(row["installment_id"]) and (row["order_status"] != "active" or int(row["amount_minor"] or 0) <= int(row["paid_minor"] or 0))
+
+
+def _ringing(row, now):
+    """The call that should be ringing now: (its time, which one). A call rings only on its own day, and a later one replaces an earlier one."""
+    if row["done_at"] or _payment_settled(row):
+        return None
+    calls = [(f"{row['rings_on']}T{row['time2']}", 2, row["heard2"])]
+    if not row["heard2"]:
+        calls.append((f"{row['rings_on']}T{row['time1']}", 1, row["heard1"]))
+    if row["later_at"]:
+        calls.append((row["later_at"], 3, None))
+    due = [(at, n) for at, n, heard in calls if not heard and at <= now and at[:10] == now[:10]]
+    return max(due) if due else None
+
+
+def _reminder_json(user, row, now):
+    ring = _ringing(row, now)
+    out = {"id": row["id"], "title": row["title"], "note": row["note"], "day": row["rings_on"], "time1": row["time1"], "time2": row["time2"],
+           "for_id": row["user_id"], "for": row["for_name"], "by_id": row["created_by"], "by": row["by_name"] or "", "mine": row["user_id"] == user["id"],
+           "can_edit": user["role"] == "owner" or row["created_by"] == user["id"], "source": row["source"], "on_due": bool(row["on_due"]),
+           "heard1": row["heard1"], "heard2": row["heard2"], "later_at": row["later_at"], "done": bool(row["done_at"]), "done_at": row["done_at"],
+           "ringing": ring[1] if ring else 0, "payment": None}
+    if row["installment_id"] and row["student"]:
+        n = row["installment_no"]
+        out["payment"] = {"id": row["installment_id"], "order_no": row["order_no"], "customer_id": row["customer_id"], "student": row["student"], "phone": row["student_phone"], "settled": _payment_settled(row),
+                          "label": "Booking deposit" if n == -1 else "Admission fee" if n == 0 else f"EMI {n}" if row["installment_count"] else "Balance due",
+                          "balance": _money(max(0, int(row["amount_minor"] or 0) - int(row["paid_minor"] or 0)))}
+        _hide_unseen(user, out["payment"], {"balance": "outstanding-balances", "phone": "student-contacts"})
+    return out
+
+
+async def _may_remind(db, user, person_ids):
+    """Everyone may remind themselves. The owner may remind anyone, a manager the people under them."""
+    others = [p for p in person_ids if p != user["id"]]
+    if user["role"] == "employee":
+        return not others
+    active = {r["id"] for r in _rows(await db.prepare("SELECT id FROM users WHERE is_active=1").all())} if user["role"] == "owner" else {
+        r["id"] for r in _rows(await db.prepare(TEAM_OF + "SELECT id FROM team").bind(user["id"]).all())}
+    return all(p in active for p in others)
+
+
+async def _own_reminder(db, user, reminder_id):
+    """A reminder this person gets, gave, or (the owner) any."""
+    row = await _first(db.prepare("SELECT * FROM reminders WHERE id=?").bind(reminder_id))
+    return row if row and (user["role"] == "owner" or user["id"] in (row["user_id"], row["created_by"])) else None
+
+
+@app.get("/api/reminders")
+async def reminders(request: Request):
+    """Mine and the ones I gave; the owner sees everyone's. ?ringing=1 returns only my calls that ring now."""
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    db, now = _env(request).DB, _clock()
+    if request.query_params.get("ringing"):
+        rows = _rows(await db.prepare(REMINDER_SQL + "WHERE r.user_id=? AND r.done_at IS NULL").bind(user["id"]).all())
+        return [x for x in (_reminder_json(user, r, now) for r in rows) if x["ringing"]]
+    scope, binds = ("1=1", []) if user["role"] == "owner" else ("(r.user_id=? OR r.created_by=?)", [user["id"], user["id"]])
+    rows = _rows(await db.prepare(REMINDER_SQL + f"WHERE {scope} AND (r.done_at IS NULL OR r.done_at>=datetime('now','-14 days')) ORDER BY r.done_at IS NOT NULL,rings_on,r.time1,r.id LIMIT 400").bind(*binds).all())
+    return [_reminder_json(user, r, now) for r in rows]
+
+
+@app.post("/api/reminders")
+async def save_reminder(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    db, now = _env(request).DB, _clock()
+    try:
+        data = await request.json()
+        rid = int(data.get("id") or 0)
+        old = await _own_reminder(db, user, rid) if rid else None
+        if rid and (not old or (user["role"] != "owner" and old["created_by"] != user["id"])):
+            return JSONResponse({"error": "Only the person who made this reminder can change it"}, status_code=404)
+        if old:
+            data = {**{k: old[k] for k in ("title", "note", "day", "time1", "time2", "installment_id", "on_due")}, "user_ids": [old["user_id"]], **{k: v for k, v in data.items() if v is not None}}
+        title, note = " ".join(str(data.get("title") or "").split())[:160], str(data.get("note") or "").strip()[:500]
+        first = _time_of_day(data.get("time1") or data.get("time"), "first")
+        second = _time_of_day(data["time2"], "second") if data.get("time2") else _second_time(first)
+        if second <= first:
+            raise ValueError("The second call must be later than the first one")
+        people = data.get("user_ids") or [data.get("user_id") or user["id"]]
+        people = list(dict.fromkeys(int(p) for p in (people if isinstance(people, list) else [people])))[:50]
+        payment, on_due, every = int(data.get("installment_id") or 0), _boolean(data.get("on_due") or False), _boolean(data.get("every_emi") or False)
+        days = [(None, None)]
+        if payment:
+            step = await _first(db.prepare("SELECT i.id,i.order_id,i.installment_no,i.due_date,o.employee_id,o.installment_count,c.name student FROM installments i JOIN orders o ON o.id=i.order_id JOIN customers c ON c.id=o.customer_id WHERE i.id=? AND o.status='active'").bind(payment))
+            if not step or not (user["role"] == "owner" or step["employee_id"] == user["id"] or user["role"] == "manager" and await _may_remind(db, user, [step["employee_id"] or 0])):
+                return JSONResponse({"error": "That student is outside your workspace"}, status_code=403)
+            days = [(step["id"], step)]
+            if every:
+                days = [(r["id"], r) for r in _rows(await db.prepare(
+                    "SELECT i.id,i.installment_no,i.due_date FROM installments i WHERE i.order_id=? AND i.due_date>=? AND i.amount_minor>(SELECT COALESCE(SUM(a.amount_minor),0) FROM payment_allocations a WHERE a.installment_id=i.id) ORDER BY i.due_date").bind(step["order_id"], min(step["due_date"], now[:10])).all())
+                    if r["id"] == step["id"] or r["due_date"] > step["due_date"]]
+                on_due = True
+        elif on_due or every:
+            raise ValueError("Choose the payment this reminder is about")
+        plan = []
+        for step_id, row in days:
+            day = row["due_date"][:10] if row and on_due else date.fromisoformat(str(data.get("day") or now[:10])[:10]).isoformat()
+            if f"{day}T{first}" <= now and not (old and (old["day"], old["time1"]) == (day, first)):
+                if len(days) > 1:
+                    continue
+                raise ValueError("That time has already passed. Choose a later one.")
+            words = title or (f"Collect {_step_name(row, step)} from {step['student']}" if row else "")
+            if every and row and step_id != payment and title:
+                words = title.replace(_step_name(step, step), _step_name(row, step))
+            if not words:
+                raise ValueError("Write what to remember")
+            plan.append((words[:160], day, step_id))
+        if not plan:
+            raise ValueError("Every payment date of this plan has already passed")
+    except (ValueError, TypeError, AttributeError, KeyError) as exc:
+        return JSONResponse({"error": str(exc) if type(exc) is ValueError and "isoformat" not in str(exc) else "Check the day and time"}, status_code=400)
+    if not await _may_remind(db, user, people):
+        return JSONResponse({"error": "You can set reminders for yourself" + (" and your team" if user["role"] == "manager" else "")}, status_code=403)
+    if old:
+        words, day, step_id = plan[0]
+        moved = (old["day"], old["time1"], old["time2"]) != (day, first, second)
+        await db.batch([db.prepare("UPDATE reminders SET user_id=?,title=?,note=?,day=?,time1=?,time2=?,installment_id=?,on_due=?" + (",heard1=NULL,heard2=NULL,later_at=NULL,done_at=NULL,pushed=''" if moved else "") + " WHERE id=?").bind(
+            people[0], words, note, day, first, second, step_id, int(on_due), rid), db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'updated','reminder',?)").bind(user["id"], rid)])
+        return {"ok": True, "id": rid, "count": 1}
+    waiting = await _first(db.prepare("SELECT COUNT(*) n FROM reminders WHERE created_by=? AND done_at IS NULL").bind(user["id"]))
+    if int(waiting["n"]) + len(plan) * len(people) > 300:
+        return JSONResponse({"error": "You already have 300 open reminders. Mark some done first."}, status_code=409)
+    await db.batch([*(db.prepare("INSERT INTO reminders(user_id,created_by,title,note,day,time1,time2,installment_id,on_due) VALUES(?,?,?,?,?,?,?,?,?)").bind(
+        p, user["id"], words, note, day, first, second, step_id, int(on_due)) for p in people for words, day, step_id in plan),
+        db.prepare("INSERT INTO audit_log(actor_id,action,entity) VALUES(?,'created','reminder')").bind(user["id"])])
+    return JSONResponse({"ok": True, "count": len(plan) * len(people)}, status_code=201)
+
+
+def _step_name(row, sale):
+    n = row["installment_no"]
+    return "booking deposit" if n == -1 else "admission fee" if n == 0 else f"EMI {n}" if sale["installment_count"] else "the balance"
+
+
+@app.post("/api/reminders/done")
+async def finish_reminder(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    db = _env(request).DB
+    try:
+        data = await request.json()
+        row = await _own_reminder(db, user, int(data.get("id") or 0))
+        done = _boolean(data.get("done", True))
+    except (ValueError, TypeError, AttributeError):
+        row = None
+    if not row:
+        return JSONResponse({"error": "Reminder not found"}, status_code=404)
+    steps = [db.prepare(f"UPDATE reminders SET done_at={'COALESCE(done_at,CURRENT_TIMESTAMP)' if done else 'NULL'},later_at=NULL WHERE id=?").bind(row["id"])]
+    if row["message_id"]:
+        steps.append(db.prepare(f"UPDATE team_messages SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP),completed_at={'COALESCE(completed_at,CURRENT_TIMESTAMP)' if done else 'NULL'} WHERE id=?").bind(row["message_id"]))
+    await db.batch(steps)
+    return {"ok": True}
+
+
+@app.post("/api/reminders/delete")
+async def delete_reminder(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    db = _env(request).DB
+    try:
+        row = await _own_reminder(db, user, int((await request.json()).get("id") or 0))
+    except (ValueError, TypeError, AttributeError):
+        row = None
+    if not row or (user["role"] != "owner" and row["created_by"] != user["id"]):
+        return JSONResponse({"error": "Only the person who made this reminder can delete it"}, status_code=404)
+    await db.batch([db.prepare("DELETE FROM reminders WHERE id=?").bind(row["id"]), db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'deleted','reminder',?)").bind(user["id"], row["id"])])
+    return {"ok": True}
+
+
+@app.post("/api/reminders/answer")
+async def answer_reminder(request: Request):
+    """The person picked up the call: the second call of the day still comes, unless they mark it done. "later" rings again after some minutes."""
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    db, now = _env(request).DB, _clock()
+    try:
+        data = await request.json()
+        ids = [int(i) for i in (data.get("ids") or [])][:50]
+        minutes = int(data.get("later") or 0)
+        if not ids or not 0 <= minutes <= 240:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Choose a reminder"}, status_code=400)
+    later = (datetime.fromisoformat(now) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M") if minutes else None
+    steps = []
+    for row in _rows(await db.prepare(REMINDER_SQL + f"WHERE r.user_id=? AND r.id IN ({','.join('?' for _ in ids)})").bind(user["id"], *ids).all()):
+        ring = _ringing(row, now)
+        heard = {1: "heard1=?,", 2: "heard2=?,"}.get(ring[1] if ring else 0, "")
+        steps.append(db.prepare(f"UPDATE reminders SET {heard}later_at=? WHERE id=?").bind(*([now] if heard else []), later, row["id"]))
+    if steps:
+        await db.batch(steps)
+    return {"ok": True, "later_at": later}
+
+
+def _wav(pcm, rate=24000):
+    size = len(pcm)
+    b = lambda n, w: int(n).to_bytes(w, "little")  # noqa: E731
+    return b"RIFF" + b(36 + size, 4) + b"WAVEfmt " + b(16, 4) + b(1, 2) + b(1, 2) + b(rate, 4) + b(rate * 2, 4) + b(2, 2) + b(16, 2) + b"data" + b(size, 4) + pcm
+
+
+@app.post("/api/reminders/voice")
+async def reminder_voice(request: Request):
+    """Read a reminder aloud in a natural Google voice. Without a key, or when the free limit is used up, the device's own voice speaks instead."""
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    try:
+        text = " ".join(str((await request.json()).get("text") or "").split())[:900]
+        if not text:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Nothing to read"}, status_code=400)
+    try:
+        config = await _ai_config(request)
+        key = await _live_key(request, config)
+    except Exception:
+        key = ""
+    if not key:
+        return {"audio": None, "why": "no_key"}
+    voice = config.get("ai_live_voice") if config.get("ai_live_voice") in LIVE_VOICES else "Kore"
+    for model in RING_VOICES:
+        try:
+            answer = await asyncio.wait_for(fetch(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", method="POST", headers={"x-goog-api-key": key, "Content-Type": "application/json"}, body=json.dumps({
+                "contents": [{"role": "user", "parts": [{"text": text, "speech_metadata": {"style": "a warm, friendly colleague on a phone call, natural pace"}}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": voice}}}})), timeout=12)
+            if not answer.ok:
+                continue
+            part = (await answer.json())["candidates"][0]["content"]["parts"][0]["inlineData"]
+            sound = base64.b64decode(part["data"])
+            if sound[:4] != b"RIFF":
+                rate = re.search(r"rate=(\d+)", str(part.get("mimeType") or ""))
+                sound = _wav(sound, int(rate.group(1)) if rate else 24000)
+            if 1000 < len(sound) < 6_000_000:
+                return {"audio": base64.b64encode(sound).decode(), "type": "audio/wav"}
+        except Exception:  # the device's own voice is always there
+            continue
+    return {"audio": None, "why": "busy"}
+
+
+# ---------- Waking a phone or computer where the app is closed (Web Push) ----------
+def _b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+class _EnvOnly:
+    """The scheduled clock has no web request; the key helpers only need its env."""
+
+    def __init__(self, env):
+        self.scope = {"env": env}
+
+
+async def _push_keys(env):
+    """The key pair that proves a wake-up comes from this app. Made once, on the server, and kept encrypted."""
+    db, holder = env.DB, _EnvOnly(env)
+    public = await _setting(db, "ai_push_public", "")
+    if not public:
+        algo = to_js({"name": "ECDSA", "namedCurve": "P-256"}, dict_converter=Object.fromEntries)
+        pair = await crypto.subtle.generateKey(algo, True, to_js(["sign", "verify"]))
+        private = str(JsJSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)))
+        jwk = json.loads(private)
+        point = b"\x04" + b"".join(base64.urlsafe_b64decode(jwk[k] + "=" * (-len(jwk[k]) % 4)) for k in ("x", "y"))
+        # Both rows in one step, and only if nobody was faster.
+        await db.batch([db.prepare("INSERT OR IGNORE INTO settings(key,value) VALUES('ai_push_secret_enc',?)").bind(json.dumps({"public": _b64url(point), "enc": await _ai_encrypt(holder, private)})),
+                        db.prepare("INSERT OR IGNORE INTO settings(key,value) SELECT 'ai_push_public',json_extract(value,'$.public') FROM settings WHERE key='ai_push_secret_enc'")])
+        public = await _setting(db, "ai_push_public", "")
+    return public
+
+
+async def _push_pass(env, endpoint, public):
+    saved = json.loads(await _setting(env.DB, "ai_push_secret_enc", "{}"))
+    jwk = JsJSON.parse(await _ai_decrypt(_EnvOnly(env), saved["enc"]))
+    key = await crypto.subtle.importKey("jwk", jwk, to_js({"name": "ECDSA", "namedCurve": "P-256"}, dict_converter=Object.fromEntries), False, to_js(["sign"]))
+    origin = "/".join(endpoint.split("/")[:3])
+    body = ".".join(_b64url(json.dumps(x, separators=(",", ":")).encode()) for x in (
+        {"typ": "JWT", "alg": "ES256"}, {"aud": origin, "exp": int(time.time()) + 6 * 3600, "sub": "https://finance.offtunestudio.com"}))
+    signed = await crypto.subtle.sign(to_js({"name": "ECDSA", "hash": "SHA-256"}, dict_converter=Object.fromEntries), key, to_js(body.encode()))
+    return f"vapid t={body}.{_b64url(Uint8Array.new(signed).to_py().tobytes())}, k={public}"
+
+
+async def _wake(env, devices):
+    """Knock on each device. No reminder text travels; the app on the device reads it after waking. Returns how many were reached."""
+    if not devices:
+        return 0
+    public, reached, gone, passes = await _push_keys(env), 0, [], {}
+    for device in devices[:40]:
+        endpoint = device["endpoint"]
+        host = endpoint.split("/")[2]
+        try:
+            passes[host] = passes.get(host) or await _push_pass(env, endpoint, public)
+            answer = await asyncio.wait_for(fetch(endpoint, method="POST", headers={"Authorization": passes[host], "TTL": "1800", "Urgency": "high", "Content-Length": "0"}), timeout=10)
+            status = int(getattr(answer, "status", 0) or 0)
+            reached += 200 <= status < 300
+            if status in (404, 410):
+                gone.append(env.DB.prepare("DELETE FROM push_devices WHERE id=?").bind(device["id"]))
+        except Exception:
+            continue
+    if gone:
+        await env.DB.batch(gone)
+    return reached
+
+
+async def _ring_devices(env):
+    """Runs every minute. Finds calls whose time has just come and wakes the devices of those people, once for each call."""
+    db, now = env.DB, _clock()
+    await _ensure_day_table(db)
+    seen = await _setting(db, "ring_clock", "")
+    if not seen or seen < (datetime.fromisoformat(now) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M"):
+        await db.prepare("INSERT INTO settings(key,value) VALUES('ring_clock',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(now).run()
+    rows = _rows(await db.prepare(REMINDER_SQL + "WHERE r.done_at IS NULL AND u.is_active=1 AND r.user_id IN (SELECT user_id FROM push_devices) "
+                                  "AND (CASE WHEN r.on_due=1 AND i.id IS NOT NULL THEN i.due_date ELSE r.day END=? OR substr(r.later_at,1,10)=?)").bind(now[:10], now[:10]).all())
+    fresh = (datetime.fromisoformat(now) - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    due = [(r, ring[0]) for r in rows if (ring := _ringing(r, now)) and ring[0] >= fresh and ring[0] > (r["pushed"] or "")]
+    if not due:
+        return 0
+    await db.batch([db.prepare("UPDATE reminders SET pushed=? WHERE id=?").bind(at, r["id"]) for r, at in due])
+    people = sorted({r["user_id"] for r, _ in due})
+    return await _wake(env, _rows(await db.prepare(f"SELECT id,endpoint FROM push_devices WHERE user_id IN ({','.join('?' for _ in people)}) ORDER BY id DESC").bind(*people).all()))
+
+
+@app.get("/api/push")
+async def push_state(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    try:
+        key = await _push_keys(_env(request))
+    except Exception:
+        key = ""
+    rows = _rows(await _env(request).DB.prepare("SELECT id,name,created_at FROM push_devices WHERE user_id=? ORDER BY id DESC").bind(user["id"]).all())
+    return {"key": key, "devices": rows}
+
+
+@app.post("/api/push/on")
+async def push_on(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    try:
+        data = await request.json()
+        endpoint, name = str(data.get("endpoint") or ""), str(data.get("name") or "")[:60]
+        host = endpoint.split("/")[2] if endpoint.startswith("https://") and len(endpoint) < 1200 else ""
+        if not host or "@" in host or ":" in host or not any(host == h or h[0] == "." and host.endswith(h) for h in PUSH_HOSTS):
+            raise ValueError
+    except (ValueError, TypeError, AttributeError, IndexError):
+        return JSONResponse({"error": "This browser cannot receive calls while the app is closed"}, status_code=400)
+    await _env(request).DB.prepare("INSERT INTO push_devices(user_id,endpoint,name) VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,name=excluded.name").bind(user["id"], endpoint, name).run()
+    return {"ok": True}
+
+
+@app.post("/api/push/off")
+async def push_off(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    try:
+        data = await request.json()
+        endpoint, device = str(data.get("endpoint") or ""), int(data.get("id") or 0)
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Choose a device"}, status_code=400)
+    await _env(request).DB.prepare("DELETE FROM push_devices WHERE user_id=? AND (endpoint=? OR id=?)").bind(user["id"], endpoint, device).run()
+    return {"ok": True}
+
+
+@app.post("/api/push/test")
+async def push_test(request: Request):
+    user, error = await _require_user(request, ("owner", "manager", "employee"))
+    if error:
+        return error
+    env = _env(request)
+    devices = _rows(await env.DB.prepare("SELECT id,endpoint FROM push_devices WHERE user_id=?").bind(user["id"]).all())
+    try:
+        reached = await _wake(env, devices)
+    except Exception:
+        reached = 0
+    return {"devices": len(devices), "reached": reached}
 
 
 @app.get("/healthz")
@@ -1679,6 +2100,11 @@ async def update_installment(request: Request):
             scheduled_day = min(anchor.day, monthrange(year, month)[1])
             next_due = date(year, month, scheduled_day).isoformat()
             statements.append(db.prepare("UPDATE installments SET due_date=? WHERE id=?").bind(next_due, scheduled["id"]))
+    statements.append(db.prepare("DELETE FROM reminders WHERE installment_id=? AND source='followup' AND done_at IS NULL").bind(installment_id))
+    if followup and followup > _clock():
+        student = await _first(db.prepare("SELECT c.name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.id=?").bind(row["order_id"]))
+        statements.append(db.prepare("INSERT INTO reminders(user_id,created_by,title,note,day,time1,time2,installment_id,source) VALUES(?,?,?,?,?,?,?,?,'followup')").bind(
+            user["id"], user["id"], f"Call {student['name']}"[:160], reason, followup[:10], followup[11:16], _second_time(followup[11:16]), installment_id))
     statements.append(db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'updated','installment',?)").bind(user["id"], installment_id))
     try:
         await db.batch(statements)
@@ -2768,7 +3194,11 @@ async def send_team_message(request: Request):
     created = await _first(db.prepare(
         "INSERT INTO team_messages(sender_id,recipient_id,title,body,remind_at) VALUES(?,?,?,?,?) RETURNING id"
     ).bind(user["id"], recipient_id, title, body, remind_at))
-    await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'sent_team_reminder','team_message',?)").bind(user["id"], created["id"]).run()
+    steps = [db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'sent_team_reminder','team_message',?)").bind(user["id"], created["id"])]
+    if remind_at and remind_at > _clock():
+        steps.append(db.prepare("INSERT INTO reminders(user_id,created_by,title,note,day,time1,time2,message_id,source) VALUES(?,?,?,?,?,?,?,?,'message')").bind(
+            recipient_id, user["id"], title, "" if body.startswith(title.rstrip("…")) and len(body) < 130 else body[:500], remind_at[:10], remind_at[11:16], _second_time(remind_at[11:16]), created["id"]))
+    await db.batch(steps)
     return JSONResponse({"id": created["id"]}, status_code=201)
 
 
@@ -2803,7 +3233,8 @@ async def complete_team_message(request: Request):
         return JSONResponse({"error": "You cannot update this message"}, status_code=403)
     if user["role"] != "owner" and user["id"] != message["recipient_id"]:
         return JSONResponse({"error": "Only the recipient can complete a message"}, status_code=403)
-    await db.prepare("UPDATE team_messages SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP),completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP) WHERE id=?").bind(message_id).run()
+    await db.batch([db.prepare("UPDATE team_messages SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP),completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP) WHERE id=?").bind(message_id),
+                    db.prepare("UPDATE reminders SET done_at=COALESCE(done_at,CURRENT_TIMESTAMP) WHERE message_id=?").bind(message_id)])
     await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'completed_team_reminder','team_message',?)").bind(user["id"], message_id).run()
     return {"ok": True}
 
@@ -3232,7 +3663,7 @@ async def export_backup(request: Request):
     tables = ("products", "batches", "customers", "orders", "order_items", "installments", "followup_logs", "payments",
         "payment_allocations", "expenses", "commission_events", "commission_payouts", "commission_payout_allocations", "invoices",
         "invoice_profiles", "invoice_items", "targets", "manager_incentive_rules", "target_week_allocations", "target_course_targets",
-        "target_course_week_allocations", "target_conversion_reports", "target_day_allocations", "target_details", "target_day_checks", "target_self_goals", "target_periods", "team_messages", "email_outbox", "razorpay_payment_links",
+        "target_course_week_allocations", "target_conversion_reports", "target_day_allocations", "target_details", "target_day_checks", "target_self_goals", "target_periods", "team_messages", "reminders", "email_outbox", "razorpay_payment_links",
         "razorpay_receipts", "audit_log", "designations")
     await _ensure_day_table(db)
     exported = {}
@@ -3500,7 +3931,15 @@ async def _ensure_day_table(db):
                      "product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id,month,product_id))"),
         db.prepare("CREATE TABLE IF NOT EXISTS target_periods (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
                      "start_day TEXT NOT NULL, end_day TEXT NOT NULL, goal INTEGER NOT NULL DEFAULT 0, courses_json TEXT NOT NULL DEFAULT '{}', days_json TEXT NOT NULL DEFAULT '{}', "
-                     "note TEXT NOT NULL DEFAULT '', set_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")])
+                     "note TEXT NOT NULL DEFAULT '', set_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        # A reminder rings like a call, twice on its day. Times are Indian time. on_due follows the due date of the payment it is about.
+        db.prepare("CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+                     "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', day TEXT NOT NULL, time1 TEXT NOT NULL, time2 TEXT NOT NULL, "
+                     "installment_id INTEGER REFERENCES installments(id) ON DELETE CASCADE, on_due INTEGER NOT NULL DEFAULT 0, message_id INTEGER REFERENCES team_messages(id) ON DELETE CASCADE, "
+                     "source TEXT NOT NULL DEFAULT '', heard1 TEXT, heard2 TEXT, later_at TEXT, done_at TEXT, pushed TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+        db.prepare("CREATE INDEX IF NOT EXISTS idx_reminders_open ON reminders(user_id,done_at,day)"),
+        db.prepare("CREATE TABLE IF NOT EXISTS push_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+                     "endpoint TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")])
     # Each course carries its own split: how much goes to the seller and how much to the manager above them.
     wanted = {("products", "seller_rate"): "REAL", ("products", "manager_rate"): "REAL", ("order_items", "seller_rate"): "REAL", ("order_items", "manager_rate"): "REAL",
               ("products", "tags"): "TEXT", ("products", "duration_months"): "INTEGER", ("products", "icon"): "TEXT", ("invoices", "share_token"): "TEXT", ("invoices", "sent_at"): "TEXT", ("invoices", "sent_via"): "TEXT"}
@@ -5694,7 +6133,7 @@ async def reset_workspace_data(request: Request):
     statements.extend(db.prepare(f"DELETE FROM {table}") for table in reset_tables)
     if scope == "workspace":
         statements.extend([
-            db.prepare("DELETE FROM team_messages"), db.prepare("DELETE FROM batches"), db.prepare("DELETE FROM products"),
+            db.prepare("DELETE FROM reminders"), db.prepare("DELETE FROM team_messages"), db.prepare("DELETE FROM batches"), db.prepare("DELETE FROM products"),
             db.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role!='owner')"),
             db.prepare("UPDATE users SET manager_id=NULL WHERE id<>?").bind(user["id"]),
             db.prepare("DELETE FROM users WHERE id<>?").bind(user["id"]),
@@ -5793,6 +6232,8 @@ AI_ACTION_GUIDE = (
     "record_expense needs description and amount; optional spent_on, category, method; update_expense needs id and only the changed fields; delete_expense needs id; "
     "pay_incentive needs user_id and amount; update_incentive_due_date needs event_id and due_date; "
     "send_team_message needs recipient_id, title, body, optional remind_at (YYYY-MM-DDTHH:MM); complete_team_message and delete_team_message need id from list_messages; "
+    "set_reminder makes a reminder that rings like a call twice on its day and is read aloud: title (what to do, in the user's own words), day (YYYY-MM-DD), time1 (HH:MM, 24 hours) and optional time2 for the second call, note, user_ids[] for other people (empty for the user), "
+    "installment_id when it is about a student's payment (id from find_dues), on_due true to ring on that payment's due date, every_emi true for every later EMI of that student too; add id to change one. Use it whenever the user says remind me, mone koriye dio, yaad dilana. finish_reminder and delete_reminder need id from list_reminders; "
     "add_team_member needs name, email and role (manager or employee), optional manager_id and designation_id; the app makes a first password and shows it only on screen. delete_team_member needs user_id; "
     "manage_team_access needs user_id and active; edit_team_member needs user_id and only what changes (name, email, job_title, designation_id, manager_id); update_team_reporting needs user_id and manager_id; "
     "report_target_conversion needs product_id, student_name and optional converted_on; update_reminder_flow accepts send_time, emi_types and email flags, but email delivery is currently unavailable, so keep every email flag off; "
@@ -5800,7 +6241,7 @@ AI_ACTION_GUIDE = (
     "update_customer needs customer_id and only the changed fields (name, phone, email); delete_customer needs customer_id; "
     "add_team_designation needs name, role_class, permissions and data_permissions, plus id when editing; delete_team_designation needs id; "
     "update_incentive_settings accepts pool_rate, rep_rate, manager_rate and payout_due_days, and is only the starting point for new courses; to change one course's incentive use update_product with seller_rate and manager_rate; "
-    "open_section needs section from the workspace menu. open_form needs form equal to product, sale, payment, batch, expense, invoice or team. update_business_settings accepts only recognized business setting keys; update_ai_routing needs segments[{id,mode,provider,model}] with mode custom or shared and an already-connected provider. Never include API keys or passwords in AI proposals. Do not include confirmed in payload; the app supplies it after the user approves. "
+    "open_section needs section from the workspace menu. open_form needs form equal to product, sale, payment, batch, expense, invoice, team or reminder. update_business_settings accepts only recognized business setting keys; update_ai_routing needs segments[{id,mode,provider,model}] with mode custom or shared and an already-connected provider. Never include API keys or passwords in AI proposals. Do not include confirmed in payload; the app supplies it after the user approves. "
 )
 
 AI_ACTION_ROUTES = {
@@ -5848,6 +6289,9 @@ AI_ACTION_ROUTES = {
     "send_team_message": ("/api/team/messages", "POST"),
     "complete_team_message": ("/api/team/messages/complete", "POST"),
     "delete_team_message": ("/api/team/messages/delete", "POST"),
+    "set_reminder": ("/api/reminders", "POST"),
+    "finish_reminder": ("/api/reminders/done", "POST"),
+    "delete_reminder": ("/api/reminders/delete", "POST"),
     "add_team_member": ("/api/team", "POST"),
     "delete_team_member": ("/api/team/delete", "POST"),
     "pay_incentive": ("/api/commissions/payout", "POST"),
@@ -5864,7 +6308,8 @@ AI_ACTION_ROUTES = {
 _OWNER_OPS = {"update_business_settings", "add_product", "update_product", "archive_product", "delete_product", "delete_team_member", "pay_incentive",
               "update_incentive_due_date", "add_team_designation", "delete_team_designation", "update_incentive_settings", "update_ai_routing"}
 _EMPLOYEE_OPS = {"open_section", "open_form", "undo_change", "redo_change", "record_sale", "record_payment", "change_payment_plan", "create_invoice", "set_own_goal",
-                 "report_target_conversion", "update_followup", "send_team_message", "complete_team_message", "delete_team_message"}
+                 "report_target_conversion", "update_followup", "send_team_message", "complete_team_message", "delete_team_message",
+                 "set_reminder", "finish_reminder", "delete_reminder"}
 
 
 def _ai_operations(role):
@@ -6769,7 +7214,7 @@ AGENT_MAX_MODEL_CALLS = 9
 AGENT_MAX_PROPOSALS = 12
 AGENT_TOOL_SECTIONS = {"get_overview": "overview", "find_sales": "collections", "get_student": "collections", "find_dues": "followup", "outstanding": "followup", "find_payments": "collections",
     "list_products": "products", "list_batches": "batches", "find_invoices": "invoices", "list_expenses": "expenses", "list_team": "team", "get_incentives": "incentives",
-    "get_targets": "targets", "get_person_target": "targets", "list_messages": "messages", "list_roles": "team", "business_settings": "settings", "find_period_targets": "targets", "course_analytics": "analytics", "monthly_report": "reports"}
+    "get_targets": "targets", "get_person_target": "targets", "list_messages": "messages", "list_reminders": "reminders", "list_roles": "team", "business_settings": "settings", "find_period_targets": "targets", "course_analytics": "analytics", "monthly_report": "reports"}
 AGENT_PRIVATE_KEYS = {"phone", "email", "customer_phone", "customer_email", "avatar_data", "logo_data", "invoice_logo_data", "icon_image"}
 
 _SEARCH = {"type": "string", "description": "Optional words to filter by, e.g. a student name, order number or course"}
@@ -6798,6 +7243,7 @@ AGENT_READ_TOOLS = {
     "course_analytics": ("/api/analytics/courses", "Per-course expected, received and pending money with order and student counts.", {}, "Analysing courses"),
     "recent_changes": ("/api/undo", "The latest saves with id, what changed, who did it and whether it is already undone. Use it to find an older change to undo.", {"search": _SEARCH, "limit": _LIMIT}, "Looking at recent changes"),
     "list_messages": ("/api/team/messages", "Team messages and reminders with id, title, text, sender, recipient and whether they are done.", {"search": _SEARCH, "limit": _LIMIT}, "Reading messages"),
+    "list_reminders": ("/api/reminders", "Reminder calls: id, what to do, for whom, the day, both times, whether they were answered or done.", {"search": _SEARCH, "limit": _LIMIT}, "Checking reminders"),
     "list_roles": ("/api/team/designations", "Roles (designations) with id, access class and what each one can open. Owner only.", {}, "Reading roles"),
     "business_settings": ("/api/settings", "Business name, contact details, currency, invoice settings and expense categories. Owner only.", {}, "Reading settings"),
     "monthly_report": ("/api/reports/monthly", "Month-by-month received cash and expenses.", {}, "Building monthly report"),
@@ -6834,10 +7280,10 @@ def _agent_tools(role, share=True):
         "description": "Operate the app screen for the user, instantly: open a section, open a new-record form, open a student's profile, or switch theme. Use it whenever the user asks to go to, open or show something.",
         "parameters": {"type": "object", "required": ["action"], "properties": {
             "action": {"type": "string", "enum": ["open_section", "open_form", "open_student", "set_theme"]},
-            "section": {"type": "string", "enum": list(AI_SEGMENTS.keys())},
-            "form": {"type": "string", "enum": ["sale", "payment", "expense", "product", "batch", "invoice", "team"]},
+            "section": {"type": "string", "enum": [*AI_SEGMENTS, "reminders"]},
+            "form": {"type": "string", "enum": ["sale", "payment", "expense", "product", "batch", "invoice", "team", "reminder"]},
             "customer_id": {"type": "integer"}, "theme": {"type": "string", "enum": ["dark", "light"]}}}}}]
-    names = {**AI_SEGMENTS, "overview": "Home", "collections": "Finance (students, payments, balances, EMI plans)", "followup": "Follow-up (dues and calls)", "expenses": "Expenses (money spent)"}
+    names = {**AI_SEGMENTS, "overview": "Home", "collections": "Finance (students, payments, balances, EMI plans)", "followup": "Follow-up (dues and calls)", "expenses": "Expenses (money spent)", "reminders": "Reminders (calls that ring at a set time)"}
     tools[0]["function"]["parameters"]["properties"]["section"]["description"] = "The names on screen: " + "; ".join(f"{k} = {v}" for k, v in names.items()) + ". 'Finance' always means collections."
     if not share:
         return tools
@@ -7292,4 +7738,10 @@ async def frontend(path: str, request: Request):
     return Response(content=body, status_code=upstream.status, headers=dict(upstream.headers))
 
 
-Default = asgi.entrypoint(app)
+class Default(asgi.entrypoint(app)):
+    async def scheduled(self, controller, env, ctx):
+        """Every minute: wake the devices whose reminder call is due."""
+        try:
+            await _ring_devices(self.env)
+        except Exception as exc:
+            print("Reminder clock:", type(exc).__name__, exc)

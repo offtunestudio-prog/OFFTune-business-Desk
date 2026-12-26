@@ -15,6 +15,10 @@ binding = "ASSETS"
 run_worker_first = ["/api/*", "/healthz"]
 not_found_handling = "single-page-application"
 
+# Every minute: wake phones and computers whose reminder call is due.
+[triggers]
+crons = ["* * * * *"]
+
 # Cloudflare's built-in free AI, used by Desk AI when no other key is saved or its limit is used up.
 [ai]
 binding = "AI"

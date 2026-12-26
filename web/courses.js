@@ -12,7 +12,7 @@ function tagPicker(on){const has=t=>on.some(x=>sameTag(x,t));
 const pickedTags=form=>[...$$(".tgp.on",form).map(b=>b.dataset.tag),...$$("[data-newtag]",form).map(i=>i.value.trim()).filter(Boolean)];
 function addTypedTag(box){const i=$("[data-newtag]",box),t=i.value.replaceAll(","," ").trim();if(!t){i.focus();return;}const old=$$(".tgp",box).find(b=>sameTag(b.dataset.tag,t));
   if(old){old.classList.add("on");old.setAttribute("aria-pressed","true");}else i.closest(".newtag").insertAdjacentHTML("beforebegin",tgp(t,true));i.value="";i.focus();}
-document.addEventListener("click",e=>{const add=e.target.closest?.("[data-addtag]");if(add)return addTypedTag(add.closest(".tagger"));const b=e.target.closest?.(".tagger .tgp");if(b){b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));}});
+document.addEventListener("click",e=>{const add=e.target.closest?.("[data-addtag]");if(add)return addTypedTag(add.closest(".tagger"));const b=e.target.closest?.(".tagger .tgp[data-tag]");if(b){b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));}});
 document.addEventListener("keydown",e=>{const i=e.target;if(e.key!=="Enter"||!i.matches?.("[data-newtag]"))return;e.preventDefault();addTypedTag(i.closest(".tagger"));});
 {const base=loadCommon;loadCommon=async function(){await Promise.all([base(),isOwner()?need(["/api/tags"],{fresh:true}).then(([t])=>{state.ownTags=t.own;}).catch(()=>{}):null]);};}
 /* The list of tags: the ready ones, and the owner's own to add, rename or remove. */
