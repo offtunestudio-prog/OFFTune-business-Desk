@@ -197,13 +197,14 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind
       box.replaceChildren(t.content);box.lastHtml=html;lateRows=late;if(late.length)addRows(seq);
       if(hold){$$(".tw,.seg",box).forEach((n,i)=>{if(hold.x[i])n.scrollLeft=hold.x[i];});$$(".tw,.split-l",box).forEach((n,i)=>{if(hold.y[i])n.scrollTop=hold.y[i];});const f=$("[data-filter]",box);if(hold.find&&f){f.value=hold.find;f.dispatchEvent(new Event("input",{bubbles:true}));}}
     }
+    if(innerWidth<=760)$$(".seg,.set>nav",box).forEach(n=>{const o=n.querySelector(".on");if(o&&n.scrollWidth>n.clientWidth){const a=o.getBoundingClientRect(),b=n.getBoundingClientRect();if(a.right>b.right-30||a.left<b.left)n.scrollLeft+=a.left-b.left-(b.width-a.width)/2;}});   // the chosen tab is always in view
     box.dataset.screen=page;box.classList.remove("in");if(!same&&prefs.motion){void box.offsetWidth;box.classList.add("in");enterFx(box);}
     if(same)scrollTo(0,y);
     screen.after?.(data);
   }catch(e){if(seq===navSeq)box.innerHTML=`<div class="none">${ic("x")}<strong>This section could not load</strong><p>${esc(e.message)}</p>${ub("Try again","reload","p")}</div>`;}
 };
 /* Phones: a table with many columns becomes one card for each row, with its headings beside the figures. */
-function foldTables(box){$$(".tw:not(.fin-t,.grid12,.sheet,.mxt) table",box).forEach(t=>{const H=$$("thead th",t).map(h=>h.textContent.trim());if(H.length<5||t.querySelector("tbody .student-profile-link,tbody .mt"))return;t.parentElement.classList.add("fold");$$("tbody tr,tfoot tr",t).forEach(r=>[...r.children].forEach((c,i)=>{if(i&&H[i])c.dataset.l=H[i];}));});}
+function foldTables(box){$$(".tw:not(.fin-t,.grid12,.sheet,.mxt) table",box).forEach(t=>{const H=$$("thead th",t).map(h=>[...h.childNodes].map(c=>c.textContent.trim()).filter(Boolean).join(" ").replace(/^(Week \d) (?=\d)/,"$1, "));if(H.length<5||H.length>9||t.querySelector("tbody .student-profile-link,tbody .mt"))return;t.parentElement.classList.add("fold");$$("tbody tr,tfoot tr",t).forEach(r=>[...r.children].forEach((c,i)=>{if(i&&H[i])c.dataset.l=H[i];}));});}
 /* Hundreds of students: the first rows are on the screen at once, the others follow in small groups while the page can already be used. */
 const LONG=new Set(["collections","followup","invoices","batches","my-students","expenses","reports","reminders"]),idle=f=>window.requestIdleCallback?requestIdleCallback(f,{timeout:120}):setTimeout(f,16);
 let lateRows=[];

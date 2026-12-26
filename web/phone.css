@@ -67,7 +67,27 @@
   body .fold tr:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 10px;padding:13px 14px;margin-bottom:9px;border:1px solid var(--line);border-radius:15px;background:var(--raise)}
   body .fold :is(td,th){display:block;padding:0!important;border:0!important;background:none!important;text-align:left!important;min-width:0;font-size:15px;position:static!important}body .fold :is(td,th):first-child{grid-column:1/-1;font-size:16px;font-weight:600}
   body .fold [data-l]::before{content:attr(data-l);display:block;font-size:13px;font-weight:450;color:var(--muted);margin-bottom:1px}
+  body .plan.fold tr:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}body .plan.fold .nbx{display:flex;width:max-content;margin:3px 0}body .plan.fold .now{background:none!important}body .plan.fold .now::before{color:var(--g3)}
+  .plan:not(.fold) .nbx button{width:34px;height:40px}.plan:not(.fold) .nbx input{width:38px;height:40px}
   .tw.flat:not(.fold,.mxt) :is(td,th){padding-inline:8px;white-space:nowrap}
+  /* ---------- Long names and large amounts ---------- */
+  .nbx button{width:44px;height:44px;font-size:20px}body .nbx input{width:44px;height:44px}
+  /* the whole course name on top, its amount and the number to choose below it */
+  .mygoal li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}.mygoal li>span:first-child{display:contents}.mygoal li strong{grid-column:1/-1;line-height:1.35}.mygoal li .nbx{grid-column:2;grid-row:2}.mygoal li small{grid-row:2}
+  .prod header{grid-template-columns:52px minmax(0,1fr);gap:8px 12px}.prod header>.tag{grid-column:2;justify-self:start}
+  .cats,.cats li{grid-template-columns:minmax(0,1fr) auto}.cats{gap:12px}.cats li{gap:5px 12px}.cats li>:first-child{grid-column:1;grid-row:1}.cats li>.mtr{grid-column:1/-1;grid-row:2}.cats li>:last-child:not(.mtr){grid-column:2;grid-row:1}
+  .li:has(>.face):has(>.li-side):not(:has(>.li-act,>.b,>.ib)){flex-wrap:nowrap}.li:has(>.face):has(>.li-side):not(:has(>.li-act,>.b,>.ib))>.li-main{flex:1 1 0;min-width:0}
+  .inv-do .b{min-height:44px;padding-inline:10px}.inv-do .b.p{flex:1 1 100%;order:-1}
+  .ladder span{gap:12px}.ladder small{flex:1;text-align:left}.ladder+.hint{margin-top:10px}
+  .gday{position:static}.gform>.step{margin-top:16px!important}.gform>.step:first-child{margin-top:2px!important}
+  .fg-a{flex-wrap:wrap;justify-content:flex-start;padding:4px 2px 12px}
+  .tc,.tc>*{min-width:0}.tcs{grid-template-columns:minmax(0,1fr)}.tc header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 11px}.tc header>.tag{grid-column:2;grid-row:2;justify-self:start}.tc header>.pop{grid-column:3;grid-row:1}.tc.roles header,.roles .tc header{display:block}.tc header strong{overflow-wrap:break-word}.tc dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .inv-top{gap:9px}.inv-top>div{min-width:0;flex:1}.inv-top>div strong{overflow-wrap:break-word}.chat .inv-top>.b{font-size:0;gap:0;padding-inline:12px}.inv-top>.b{flex:none}.inv-top>.face{flex:none}
+  .bb small .lk{min-height:0;padding:4px 2px}
+  body #content .tw:has(tbody .student-profile-link):not(.fin-t,.pay-t,.sheet) tbody tr:not([hidden]){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  body #content .tw:has(tbody .student-profile-link) tbody :is(td,th),.who strong{overflow-wrap:anywhere}
+  body .sheet:has(tbody .student-profile-link) tbody th,body .sheet thead th:first-child{min-width:112px;max-width:112px;width:112px;white-space:normal}body .sheet tbody th :is(strong,small){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
+  .student-profile-readonly-details>:last-child:nth-child(odd){grid-column:1/-1}
   /* ---------- Other pages ---------- */
   .fg>summary,.fg>summary:not(:has(.fg-n:nth-of-type(6))){grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fg-n b{font-size:16px;letter-spacing:-.02em}
   .cz .hint{margin-bottom:10px}.themes{grid-template-columns:1fr 1fr;gap:9px}.theme{padding:7px}.theme i{height:38px}.theme span{font-size:14px;line-height:1.25}

@@ -267,3 +267,7 @@ body .modal input[type=color]{background:var(--raise);border-color:var(--line2)}
 .target-editor-intro>span{background:var(--raise)!important;color:var(--g3)!important}.settings-email-automation-controls code,.invoice-reminder-controls code{background:var(--raise)!important;border-color:var(--line2)!important;color:var(--ink)!important}
 /* Long lists: rows far down are only drawn when they come near the screen. */
 .list.big>.li:nth-child(n+12){content-visibility:auto;contain-intrinsic-size:auto 88px}
+/* The minus and plus around a number always keep their full width, however long the name beside them is. */
+.nbx{flex:none}.nbx button{width:32px;flex:none}.li-main,.mygoal li>span:first-child,.gl li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.dot.b2::before{background:var(--g3)}
+.invoice-logo-setting,.invoice-logo-preview{background:var(--raise)!important}
