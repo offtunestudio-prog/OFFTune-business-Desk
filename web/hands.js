@@ -93,7 +93,7 @@ async function submitForm(heard,say,told=""){
 }
 const seen=n=>n.offsetParent!==null&&!n.closest("[hidden],.hidden,[aria-hidden=true],#dex,#voice-pill,#party");
 const wordsOn=n=>(n.getAttribute("aria-label")||n.innerText||n.title||"").replace(/\s+/g," ").trim();
-function pressables(){const root=$("#modal-root").children.length?[$("#modal-root")]:[$("#content"),$("header"),$("#nav")];return root.filter(Boolean).flatMap(r=>[...r.querySelectorAll("button,[data-u],summary,a[href^='#']")]).filter(n=>seen(n)&&!n.disabled&&wordsOn(n));}
+function pressables(){allRows();const root=$("#modal-root").children.length?[$("#modal-root")]:[$("#content"),$("header"),$("#nav")];return root.filter(Boolean).flatMap(r=>[...r.querySelectorAll("button,[data-u],summary,a[href^='#']")]).filter(n=>seen(n)&&!n.disabled&&wordsOn(n));}
 const hidePrivate=t=>t.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g,"[email]").replace(/\+?\d[\d\s-]{8,}\d/g,"[phone]");
 function readScreen(){
   const labels=[...new Set(pressables().filter(n=>!n.closest("#nav")).map(n=>wordsOn(n).slice(0,70)))].slice(0,60);

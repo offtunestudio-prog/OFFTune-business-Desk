@@ -1091,10 +1091,13 @@ async def health(request: Request):
 
 @app.get("/api/auth/session")
 async def auth_session(request: Request):
-    db = _env(request).DB
-    cookie = request.cookies.get("offtune_session") or ""
+    return await _session_of(_env(request).DB, request.cookies.get("offtune_session") or "")
+
+
+async def _session_of(db, cookie):
+    """Everything the screen needs to know about who is signed in."""
     session = await _first(db.prepare(
-        "SELECT (SELECT COUNT(*) FROM users) n,s.csrf,s.act_as_user_id,owner.name owner_name,"
+        "SELECT (SELECT COUNT(*) FROM users) n,s.csrf,s.expires_at,s.act_as_user_id,owner.name owner_name,"
         "u.id,u.name,u.email,u.role,u.manager_id,u.job_title,u.designation_id,u.avatar_data,"
         "d.name designation,d.permissions_json,d.data_permissions_json "
         "FROM (SELECT 1) seed "
@@ -1116,7 +1119,7 @@ async def auth_session(request: Request):
             "designation": session["job_title"] or session["designation"] or session["role"].title(),
             "permissions": permissions,
             "data_permissions": [key for key in data_permissions if key in DATA_ACCESS_OPTIONS],
-            "avatar_data": session["avatar_data"] or ""}, "csrf": session["csrf"],
+            "avatar_data": session["avatar_data"] or ""}, "csrf": session["csrf"], "expires": session["expires_at"],
             "workspace_preview": bool(session["act_as_user_id"]),
             "owner_name": session["owner_name"] if session["act_as_user_id"] else None}
 
@@ -5926,7 +5929,8 @@ async def auth_login(request: Request):
         return JSONResponse({"error": "Email or password is incorrect"}, status_code=401)
     await db.prepare("DELETE FROM login_attempts WHERE bucket=?").bind(buckets[0][0]).run()
     token, csrf = await _new_session(request, user["id"])
-    response = JSONResponse({"ok": True, "csrf": csrf})
+    # The session goes back with the answer, so the app opens without a second trip.
+    response = JSONResponse({"ok": True, "csrf": csrf, "session": await _session_of(db, token)})
     _set_cookie(response, token)
     return response
 

@@ -1,0 +1,80 @@
+/* OFFTune Business Desk · phones and small tablets, up to 760 px. look.css stays in charge of the colours. */
+#tabs{display:none}
+[data-open] #auth-screen{display:none}
+@media (max-width:760px){
+  :root{--tabs:calc(62px + env(safe-area-inset-bottom,0px))}
+  /* ---------- Under the thumb ---------- */
+  #tabs{position:fixed;z-index:40;left:0;right:0;bottom:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line2)}
+  #tabs button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;min-height:52px;padding:4px 2px;border:0;border-radius:13px;background:none;color:var(--muted);font-size:12.500px;font-weight:560;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  #tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #tabs .ic{width:23px;height:23px}
+  #tabs button.on{color:var(--ink)}#tabs button.on .ic{color:var(--g3)}#tabs button.on::before{content:"";position:absolute;top:-6px;left:28%;right:28%;height:2px;border-radius:2px;background:var(--g3)}
+  #tabs button:active{background:var(--line)}
+  :root[data-theme=light] #tabs button.on .ic{color:var(--accent)}
+  body:has(#content :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea):focus) #tabs{display:none}
+  body #menu-toggle{display:none}body .topbar{padding:0 12px 0 16px;height:56px}body #page-title{font-size:20px}
+  body #content{padding:12px 12px calc(var(--tabs) + 24px)}
+  body #toast{bottom:calc(var(--tabs) + 14px)}#snack{bottom:calc(var(--tabs) + 14px)}.save{bottom:calc(var(--tabs) + 8px)}#voice-pill{bottom:calc(var(--tabs) + 12px);right:12px}
+  body .sidebar{width:min(300px,84vw);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}body .sidebar .nl{min-height:46px;font-size:16px}
+  /* ---------- Fingers need room ---------- */
+  .b.s{min-height:40px;padding-inline:13px}.ib{min-width:40px;min-height:40px}.seg button{min-height:40px;padding-inline:14px}.tgp{min-height:40px}.lk{min-height:36px}
+  body :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea){font-size:16px}
+  a,button,summary,[data-u],[data-action]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  /* Rows of choices slide sideways. A soft edge shows that there is more. */
+  .seg{scroll-snap-type:x proximity;overscroll-behavior-x:contain}.seg button{scroll-snap-align:center}
+  .bar.tabs .seg,.set>nav{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask:linear-gradient(90deg,#000 calc(100% - 34px),transparent);padding-right:30px}
+  .bar.tabs{margin-inline:-12px;padding-inline:12px 0}
+  /* ---------- Cards ---------- */
+  .card{padding:17px 16px;border-radius:19px}.two,.home{gap:12px}.card>header{gap:8px}
+  .card.hero{padding:18px 16px}
+  .stats{gap:9px}.stats>:last-child:nth-child(odd){grid-column:1/-1}
+  .list.big>.li,.list>.li{padding-block:13px}
+  /* ---------- Home ---------- */
+  .hb-today .today{grid-template-columns:1fr 1fr;gap:9px}.hb-today .today>button{padding:12px;gap:10px;align-items:center}.hb-today .today .ico{width:36px;height:36px}.hb-today .today strong{font-size:20px}.hb-today .today small{white-space:normal;line-height:1.3}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:9px}.quick .b{justify-content:flex-start;padding-inline:13px;min-height:48px;white-space:normal;text-align:left;line-height:1.25}.quick .b.p,.quick .b.g{grid-column:1/-1;justify-content:center}
+  .hello h2{font-size:23px}
+  .home>.hb:nth-child(n+4),.two>.card:nth-child(n+4),.list.big>.li:nth-child(n+6){content-visibility:auto;contain-intrinsic-size:auto 230px}
+  /* ---------- Finance ---------- */
+  .ledger{padding:15px}.ledger>header{gap:11px}.pick2{gap:10px}.pick2 label{min-width:0;flex:1 1 0}
+  .ledger>header>.row:last-child{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%}.ledger>header>.row:last-child .b{min-height:46px;padding-inline:8px;font-size:15px}.ledger>header>.row:last-child .b:only-child{grid-column:1/-1}
+  .figs{gap:9px}.fig{padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:var(--raise);min-width:0}.fig strong{font-size:21px}.fig em{font-size:13px}.figs>.fig:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px;text-align:left}.figs>.fig:last-child:nth-child(odd) strong{grid-column:2;grid-row:1/3}
+  .mxt.tw{overflow:hidden}.mxt table{table-layout:fixed;width:100%}.mxt thead th:first-child{width:25%}.mxt .mx{width:100%;min-width:0;padding:5px 3px}body .mxt td{padding:3px 0!important}body .mxt thead th{padding:9px 4px;font-size:13px;white-space:nowrap}body .mxt thead th i{margin-right:4px}body .mxt tbody th{padding:8px 2px 8px 9px}.mxt .mx b{font-size:13.500px;letter-spacing:-.02em}.mxt .mx small,.mxt tbody th small{font-size:12.500px;letter-spacing:-.01em}
+  .pick2{flex-wrap:wrap}.pick2 label{flex:1 1 40%}.pick2>.b{width:100%;justify-content:center;min-height:38px}
+  /* Away from the overview the figures shrink to one sliding row, so the students or payments start on the first screen. */
+  .ledger:not([data-tab=overview]) .figs{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin-inline:-15px;padding-inline:15px;scroll-snap-type:x proximity}.ledger:not([data-tab=overview]) .fig{flex:0 0 auto;min-width:122px;padding:9px 12px;scroll-snap-align:center;display:block!important}.ledger:not([data-tab=overview]) .fig strong{font-size:18px}.ledger:not([data-tab=overview]) .fig em{display:none}.ledger:not([data-tab=overview]) .figs>.fig:last-child{padding-right:22px}
+  /* one student, one payment */
+  body #content .fin-t tbody td.r[data-l]{text-align:left!important}body #content .fin-t tbody tr:not([hidden]){gap:9px 12px;padding:14px}body #content .fin-t tbody td.r:last-child{grid-column:1/-1}
+  body #content .pay-t tbody tr:not([hidden]){grid-template-columns:auto auto minmax(0,1fr) auto;gap:2px 7px;padding:13px 14px}
+  body #content .pay-t tbody td:nth-child(2){grid-area:1/1/2/4}body #content .pay-t tbody td:nth-child(5){grid-area:1/4;font-size:17px;align-self:start}
+  body #content .pay-t tbody :is(td:nth-child(1),td:nth-child(3),td:nth-child(4)){grid-row:2;align-self:center;color:var(--muted);font-size:14px}body #content .pay-t tbody td:nth-child(1){grid-column:1}body #content .pay-t tbody td:nth-child(3){grid-column:2}body #content .pay-t tbody td:nth-child(4){grid-column:3}body #content .pay-t tbody :is(td:nth-child(3),td:nth-child(4))::before{content:"·";margin-right:7px}
+  body #content .pay-t tbody td.r:nth-child(6):last-child{grid-area:2/4}
+  /* ---------- Outstanding: one student, one tidy block ---------- */
+  .li.ow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:start;padding-block:15px}
+  .li.ow .rank{display:none}.li.ow .li-main{display:contents}
+  .li.ow .li-main>strong{grid-column:1;grid-row:1;font-size:17px}.li.ow .li-main>small{grid-column:1;grid-row:2;line-height:1.35}.li.ow .ow-a{grid-column:2;grid-row:1/3}.li.ow .ow-a b{font-size:18px}
+  .li.ow .li-main>em{grid-column:1/-1;grid-row:3;margin-top:5px}.li.ow .ow-p{grid-column:1/-1;grid-row:4;display:flex;align-items:center;gap:11px;margin-top:6px}.li.ow .ow-p .pips{flex:none}
+  .li.ow .li-act,.li.due.ow .li-act{grid-column:1/-1;grid-row:5;display:flex;flex-wrap:nowrap;width:100%;gap:4px;margin:8px 0 0;justify-content:space-between}.li.ow .li-act .ib{min-width:0;width:34px;flex:0 1 34px;border:1px solid var(--line);border-radius:11px}.li.ow .li-act .b{padding-inline:8px;font-size:13.500px;flex:0 1 auto}
+  .og3{gap:8px}.due-in .seg{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.due-in .seg button{padding-inline:4px}
+  .bar.sub>.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.bar.sub>.row .find{grid-column:1/-1}.bar.sub>.row label:not(.find){display:grid;gap:5px;min-width:0}.bar.sub>.row select{width:100%;min-width:0}
+  .li.due:not(.ow){display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px}.li.due:not(.ow) .li-act{width:auto;margin:0}.li.due:not(.ow) .li-act .ib{display:none}.li.due:not(.ow) .li-act .b{padding-inline:10px}
+  /* ---------- Lists with small buttons at the end stay on one line ---------- */
+  .li:has(>.ib){flex-wrap:nowrap;gap:6px}.li:has(>.ib)>.li-main{flex:1 1 0;min-width:0}.li:has(>.ib)>.ib{margin:0;min-width:36px;width:36px}
+  .li:has(>.li-side+.li-side){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}.li:has(>.li-side+.li-side)>.li-side:has(+.li-side){display:none}.li:has(>.li-side+.li-side)>.li-act{grid-column:1/-1;width:100%}.li:has(>.li-side+.li-side)>.li-act .b{flex:1;justify-content:center}
+  .li:has(>.face):has(>.li-act):not(:has(>.li-side+.li-side)){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center}.li:has(>.face):has(>.li-act)>.li-act{grid-column:2/-1;justify-content:flex-end}
+  .li:has(>.face):has(>.b){display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;align-items:center}.li:has(>.face):has(>.b)>.b{grid-column:2/-1;justify-self:end}
+  /* ---------- Wide tables become cards ---------- */
+  .fold{border:0!important;background:none!important;overflow:visible!important}body .fold :is(table,tbody,tfoot){display:block;width:100%}body .fold thead{display:none}
+  body .fold tr:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 10px;padding:13px 14px;margin-bottom:9px;border:1px solid var(--line);border-radius:15px;background:var(--raise)}
+  body .fold :is(td,th){display:block;padding:0!important;border:0!important;background:none!important;text-align:left!important;min-width:0;font-size:15px;position:static!important}body .fold :is(td,th):first-child{grid-column:1/-1;font-size:16px;font-weight:600}
+  body .fold [data-l]::before{content:attr(data-l);display:block;font-size:13px;font-weight:450;color:var(--muted);margin-bottom:1px}
+  .tw.flat:not(.fold,.mxt) :is(td,th){padding-inline:8px;white-space:nowrap}
+  /* ---------- Other pages ---------- */
+  .fg>summary,.fg>summary:not(:has(.fg-n:nth-of-type(6))){grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fg-n b{font-size:16px;letter-spacing:-.02em}
+  .cz .hint{margin-bottom:10px}.themes{grid-template-columns:1fr 1fr;gap:9px}.theme{padding:7px}.theme i{height:38px}.theme span{font-size:14px;line-height:1.25}
+  .tc .row,.tc>footer{gap:8px}
+  /* ---------- Forms come up from below ---------- */
+  body .modal form>:not(footer),body .modal .form-grid>*{min-width:0;max-width:100%}body .modal :is(input,select,textarea){max-width:100%;min-width:0}body .modal form>footer .button{white-space:normal;line-height:1.2}
+  body #toast{left:14px;right:14px;max-width:none;transform:translateY(30px);text-align:center}body #toast.show{transform:none}
+  body .modal{max-height:92dvh;border-radius:22px 22px 0 0}body .modal form>footer{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}body .modal form>footer .button{flex:1;min-height:48px;justify-content:center}
+}
+@media (max-width:374px){.li.ow .li-act .ib{width:31px;flex-basis:31px}.li.ow .li-act .b{padding-inline:7px;font-size:13.500px}.ledger>header>.row:last-child .b{font-size:14px}#tabs button{font-size:12px}}

@@ -1,7 +1,23 @@
-/* OFFTune Business Desk · wakes this device when a reminder call is due and the app is closed.
+/* OFFTune Business Desk · keeps the app itself on the device, so it opens without waiting for the network, and wakes the
+   device when a reminder call is due and the app is closed. Business data never goes in here: every /api/ call goes to the server.
    The wake-up itself carries no text. What to remember is read from the app with this device's own sign-in. */
-addEventListener("install",()=>skipWaiting());
-addEventListener("activate",e=>e.waitUntil(clients.claim()));
+const SHELL=null;   // filled in by tools/build.mjs: {v:"version",files:["/","/a/desk....js",...]}
+const STORE=SHELL&&"desk-"+SHELL.v;
+async function keepShell(){
+  const c=await caches.open(STORE);
+  await Promise.all(SHELL.files.map(async f=>{
+    const r=await fetch(f,{cache:"reload"}),page=/text\/html/.test(r.headers.get("content-type")||"");
+    if(!r.ok||r.redirected||page!==(f==="/")||page&&!(await r.clone().text()).includes(SHELL.v))throw new Error("Not ready: "+f);
+    await c.put(f,r);
+  }));
+}
+addEventListener("install",e=>e.waitUntil((SHELL?keepShell():Promise.resolve()).then(()=>skipWaiting())));
+addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("desk-")&&k!==STORE)await caches.delete(k);await clients.claim();})()));
+addEventListener("fetch",e=>{
+  if(!SHELL||e.request.method!=="GET")return;const u=new URL(e.request.url);if(u.origin!==location.origin)return;
+  const f=e.request.mode==="navigate"?u.pathname==="/"?"/":"":u.pathname;if(!f||!SHELL.files.includes(f))return;
+  e.respondWith(caches.match(f,{cacheName:STORE}).then(r=>r||fetch(e.request)));
+});
 const windows=()=>clients.matchAll({type:"window",includeUncontrolled:true});
 addEventListener("push",e=>e.waitUntil((async()=>{
   let list=[];try{const r=await fetch("/api/reminders?ringing=1",{credentials:"include",cache:"no-store"});if(r.ok)list=await r.json();}catch{}

@@ -2,43 +2,49 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a101c">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0809">
   <title>OFFTune Business Desk</title>
-  <link rel="icon" type="image/png" href="/q-logo.png?v=20261031-qbrand-v1">
+  <script>
+    /* Ask who is signed in at once, before the rest has loaded. A device with a saved sign-in goes straight to the app. */
+    try{const s=JSON.parse(localStorage.getItem("offtune-open-v1"));if(s&&s.expires*1000>Date.now())document.documentElement.dataset.open="1";}catch{}
+    window.firstSession=fetch("/api/auth/session",{credentials:"same-origin"}).then(r=>r.ok?r.json():Promise.reject());firstSession.catch(()=>{});
+  </script>
+  <link rel="icon" type="image/webp" href="/logo.webp">
   <link rel="manifest" href="/app.webmanifest">
   <link rel="apple-touch-icon" href="/icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=20261226-v19">
-  <link rel="stylesheet" href="/ui.css?v=20261226-v19">
-  <link rel="stylesheet" href="/look.css?v=20261226-v19">
-  <script src="/app.js?v=20261226-v19" defer></script>
-  <script src="/ui-core.js?v=20261226-v19" defer></script>
-  <script src="/fx.js?v=20261226-v19" defer></script>
-  <script src="/charts.js?v=20261226-v19" defer></script>
-  <script src="/ui-screens.js?v=20261226-v19" defer></script>
-  <script src="/outstanding.js?v=20261226-v19" defer></script>
-  <script src="/goals.js?v=20261226-v19" defer></script>
-  <script src="/periods.js?v=20261226-v19" defer></script>
-  <script src="/plans.js?v=20261226-v19" defer></script>
-  <script src="/undo.js?v=20261226-v19" defer></script>
-  <script src="/finance.js?v=20261226-v19" defer></script>
-  <script src="/courses.js?v=20261226-v19" defer></script>
-  <script src="/invoices.js?v=20261226-v19" defer></script>
-  <script src="/people.js?v=20261226-v19" defer></script>
-  <script src="/dex.js?v=20261226-v19" defer></script>
-  <script src="/reminders.js?v=20261226-v19" defer></script>
-  <script src="/hands.js?v=20261226-v19" defer></script>
-  <script src="/voice.js?v=20261226-v19" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261227-v20">
+  <link rel="stylesheet" href="/ui.css?v=20261227-v20">
+  <link rel="stylesheet" href="/look.css?v=20261227-v20">
+  <link rel="stylesheet" href="/phone.css?v=20261227-v20">
+  <script src="/app.js?v=20261227-v20" defer></script>
+  <script src="/ui-core.js?v=20261227-v20" defer></script>
+  <script src="/fx.js?v=20261227-v20" defer></script>
+  <script src="/charts.js?v=20261227-v20" defer></script>
+  <script src="/ui-screens.js?v=20261227-v20" defer></script>
+  <script src="/outstanding.js?v=20261227-v20" defer></script>
+  <script src="/goals.js?v=20261227-v20" defer></script>
+  <script src="/periods.js?v=20261227-v20" defer></script>
+  <script src="/plans.js?v=20261227-v20" defer></script>
+  <script src="/undo.js?v=20261227-v20" defer></script>
+  <script src="/finance.js?v=20261227-v20" defer></script>
+  <script src="/courses.js?v=20261227-v20" defer></script>
+  <script src="/invoices.js?v=20261227-v20" defer></script>
+  <script src="/people.js?v=20261227-v20" defer></script>
+  <script src="/dex.js?v=20261227-v20" defer></script>
+  <script src="/reminders.js?v=20261227-v20" defer></script>
+  <script src="/hands.js?v=20261227-v20" defer></script>
+  <script src="/voice.js?v=20261227-v20" defer></script>
 </head>
 <body>
-  <div id="auth-screen" class="auth-wrap hidden">
+  <div id="auth-screen" class="auth-wrap">
     <div class="auth-card">
-      <div class="brand-mark"><img data-q-brand src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune logo"></div>
+      <div class="brand-mark"><img data-q-brand src="/logo.webp" width="116" height="168" alt="OFFTune logo"></div>
       <h1 id="auth-title">Welcome back</h1>
       <p id="auth-description" class="muted">Sign in to your private workspace.</p>
-      <form id="auth-form" class="stack-form">
+      <form id="auth-form" class="stack-form" method="post" onsubmit="this.dataset.early=1;return false">
         <label id="auth-name-wrap" class="hidden">Your name<input name="name" autocomplete="name"></label>
         <label>Email<input name="email" type="email" autocomplete="username" required></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" required></label>
@@ -52,7 +58,7 @@
 
   <div id="app-shell" class="shell hidden">
     <aside class="sidebar">
-      <div class="brand"><img data-q-brand src="/q-logo.png?v=20261031-qbrand-v1" alt="OFFTune"><div><strong>OFFTune</strong><span id="role-label">Business Desk</span></div></div>
+      <div class="brand"><img data-q-brand src="/logo.webp" width="116" height="168" alt="OFFTune"><div><strong>OFFTune</strong><span id="role-label">Business Desk</span></div></div>
       <nav id="nav" aria-label="Main navigation"></nav>
       <button id="signout" type="button" class="nl out"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5.500v14H10M14 8l4 4-4 4M9 12h9"/></svg><span>Sign out</span></button>
     </aside>
@@ -73,6 +79,7 @@
       </header>
       <section id="content" class="content"></section>
     </main>
+    <nav id="tabs" aria-label="Quick navigation"></nav>
   </div>
 
   <div id="modal-root"></div>

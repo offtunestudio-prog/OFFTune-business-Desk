@@ -94,7 +94,6 @@ SCREENS.batches={data:()=>["/api/batches","/api/products","/api/orders","/api/in
   const C=live.filter(byTag),orphan=list.filter(b=>!live.some(p=>Number(p.id)===Number(b.product_id)));
   return `<div class="bar"><div class="row"><strong>${plural(live.length,"course")} · ${plural(list.filter(b=>b.status==="active").length,"active batch","active batches")}</strong>${finder("[data-row]","Find a student")}</div><div class="row">${isOwner()?act("Add course","new-product","","plus"):""}${isEmployee()?"":act("Add batch","new-batch","p","plus")}</div></div>${tagBar(live)}
   ${C.map(p=>block(p,list.filter(b=>Number(b.product_id)===Number(p.id)),seats.filter(s=>s.courses[0]===p.name))).join("")||none("No course yet","Add a course first. Its batches and students will sit under it.",isOwner()?act("Add course","new-product","p","plus"):"")}${orphan.length&&!ui.tag?block(null,orphan,[]):""}<div data-nomatch hidden>${none("No match","Check the spelling and try again.")}</div>`;}};
-renderBatches=()=>redraw();
 ACT.addBatch=id=>{openBatch();const s=$("#modal-form [name=product_id]");if(s&&id){s.value=id;s.dispatchEvent(new Event("change",{bubbles:true}));}const a=$("#modal-form [name=active]");if(a)a.checked=true;};
 ACT.sellBatch=a=>{const [p,b]=a.split(",");openSale({product:p});const s=$("#modal-form .batch-select");if(s&&[...s.options].some(o=>o.value===b)){s.value=b;s.dispatchEvent(new Event("change",{bubbles:true}));}};
 
@@ -138,7 +137,6 @@ SCREENS.analytics={data:()=>["/api/orders","/api/payments","/api/installments","
   ${one?`<div class="wide">${card2("Who still owes for this course",owing.length?finTable(owing):none("Nobody owes anything","Every student has paid."))}</div>`:""}</div>`;}};
 /* ₹1.2L reads better than ₹1,20,000 over a narrow bar. */
 const shortMoney=n=>{const a=Math.abs(n);return a>=1e7?`₹${+(n/1e7).toFixed(2)}Cr`:a>=1e5?`₹${+(n/1e5).toFixed(2)}L`:a>=1e3?`₹${+(n/1e3).toFixed(1)}K`:inr(n);};
-renderAnalytics=()=>redraw();
 document.addEventListener("change",e=>{const k=e.target.dataset?.an;if(k){ui[k]=e.target.value;redraw();}});
 Object.assign(ACT,{anM:v=>{ui.anM=v;redraw();},anYear:d=>{ui.anYear=(ui.anYear||Number(ui.anTo.slice(0,4)))+Number(d);redraw();},
   anMonth:m=>{if(ui.anPick){[ui.anFrom,ui.anTo]=m<ui.anFrom?[m,ui.anFrom]:[ui.anFrom,m];ui.anPick=false;}else{ui.anFrom=ui.anTo=m;ui.anPick=true;}redraw();},

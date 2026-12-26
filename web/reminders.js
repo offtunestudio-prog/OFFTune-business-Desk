@@ -116,7 +116,7 @@ function bellCount(){const n=(state.reminders||[]).filter(r=>r.mine&&!settled(r)
 try{const w=new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),5000)"],{type:"text/javascript"})));let k=0;w.onmessage=()=>{ringTick();if(++k%12===0)ringSync();};}catch{let k=0;setInterval(()=>{ringTick();if(++k%12===0)ringSync();},5000);}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)ringSync();});
 document.addEventListener("desk:saved",e=>{if(!/reminders\/(answer|voice)|preferences|push/.test(e.detail.path))setTimeout(ringSync,300);});
-{const base=enterApp;enterApp=async function(){state.reminders=null;await base();await ringSync();pushRenew();if(new URLSearchParams(location.search).has("ring"))history.replaceState(null,"",location.pathname+location.hash);};}
+{const base=enterApp;enterApp=async function(){state.reminders=null;await base();state.reminders=store.get("/api/reminders")?.data||null;await ringSync();pushRenew();if(new URLSearchParams(location.search).has("ring"))history.replaceState(null,"",location.pathname+location.hash);};}
 
 /* ---------- Ringing while the app is closed ---------- */
 const canPush=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window,isApple=/iphone|ipad/i.test(navigator.userAgent),installed=matchMedia("(display-mode:standalone)").matches||navigator.standalone;
@@ -131,6 +131,13 @@ async function pushOn(){
   s=s||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});await rawApi("/api/push/on",{method:"POST",body:JSON.stringify({endpoint:s.endpoint,name:deviceName()})});
 }
 async function pushOff(){const s=await mySub();if(s){await rawApi("/api/push/off",{method:"POST",body:JSON.stringify({endpoint:s.endpoint})}).catch(()=>{});await s.unsubscribe();}}
+/* Keep the app on the device. After an update the new version comes in at the next section change, never in the middle of a form. */
+if("serviceWorker" in navigator){
+  const born=performance.now(),had=!!navigator.serviceWorker.controller;let fresh=false;
+  addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had)return;fresh=true;if(performance.now()-born<5000&&!$("#modal-root").children.length&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))location.reload();});
+  const base=navigate;navigate=async function(page,...rest){const from=state.page;await base(page,...rest);if(fresh&&state.page!==from&&!bellBox.call&&!$("#modal-root").children.length&&!voice.on){fresh=false;location.reload();}};
+}
 /* The same device keeps ringing for whoever is signed in on it. */
 async function pushRenew(){try{if(canPush()&&Notification.permission==="granted"&&await mySub())await pushOn();}catch{}}
 {const out=$("#signout").onclick;$("#signout").onclick=async()=>{endCall();$("#ring-miss")?.remove();await Promise.race([pushOff().catch(()=>{}),wait(1500)]);state.reminders=null;await out();};}

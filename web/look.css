@@ -255,3 +255,15 @@ body .grid12 tbody th{border:0!important}body .grid12 .crow>*{border-top:1px sol
 @media (max-width:640px){.rset{grid-template-columns:1fr}.li.rem{align-items:flex-start}.rem-t{width:100%;grid-template-columns:auto auto auto;justify-content:start;align-items:center;gap:6px 14px}.li.rem .li-act{width:100%;justify-content:flex-start;margin:0}.rc.talk li{flex-wrap:wrap}.rc.talk footer .row{width:100%}.rh header{flex-wrap:wrap}}
 [data-motion=off] :is(.rc-b .ic,.rc-b::before,.rc-b::after,.rc-go,#ring .dex-m i){animation:none!important}
 @media (prefers-reduced-motion:reduce){.rc-b .ic,.rc-b::before,.rc-b::after,.rc-go,#ring .dex-m i{animation:none!important}}
+
+/* ---------- The last blue corners of the older forms ---------- */
+.student-profile-avatar,.profile-photo-preview,.workspace-switcher-icon{background:linear-gradient(140deg,var(--g1),color-mix(in srgb,var(--g1) 45%,#12070a))!important;color:#fff!important}
+.student-profile-batch-field,.student-profile-batch-field span,.invoice-template-preview-wrap,.workspace-switcher-intro,.reminder-email-preview,.target-editor-empty,.target-editor-empty+span,.emi-flow-day{background:var(--raise)!important;border-color:var(--line)!important}
+.modal .target-editor-empty,.modal .target-editor-empty *,.emi-flow-day,.modal legend,.invoice-template-preview-wrap>:first-child :is(strong,small,span){color:var(--ink)!important}
+body .modal input[type=color]{background:var(--raise);border-color:var(--line2)}
+.emi-flow-details code,.settings-email-automation-controls code{background:var(--raise);border-color:var(--line2);color:var(--ink)}
+.audit-dot{background:var(--g3)!important}.audit-row :is(span,strong){color:var(--ink)}
+:is(.invoice-flow-sample,.settings-email-automation-controls,.emi-flow-details,.settings-form-actions,.invoice-logo-setting,.invoice-logo-preview,.ai-connection-form,.ai-advanced-settings,.ai-connection-actions,.ai-route-row,.ai-routing-footer,.audit-row){border-color:var(--line)!important}
+.target-editor-intro>span{background:var(--raise)!important;color:var(--g3)!important}.settings-email-automation-controls code,.invoice-reminder-controls code{background:var(--raise)!important;border-color:var(--line2)!important;color:var(--ink)!important}
+/* Long lists: rows far down are only drawn when they come near the screen. */
+.list.big>.li:nth-child(n+12){content-visibility:auto;contain-intrinsic-size:auto 88px}

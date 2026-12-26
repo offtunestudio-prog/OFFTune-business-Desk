@@ -58,7 +58,6 @@ SCREENS.followup={
     ${lateR.length?card2("How late the money is",barList(ages,fmt)):""}`;
   }
 };
-renderFollowupWorkspace=()=>redraw();
 ACT.dueIn=v=>{ui.dueIn=v;ui.follow="all";if(v==="custom"){ui.dueFrom=ui.dueFrom||today();ui.dueTo=ui.dueTo||isoAdd(today(),30);}redraw();};
 ACT.follow=v=>{ui.follow=v===ui.follow&&v!=="all"?"all":v;redraw();};ACT.outBy=v=>{ui.outBy=v;redraw();};
 ACT.followGo=v=>{ui.follow=v;ui.outBy="all";if(ui.dueIn==="custom")ui.dueIn="30";navigate("followup");};

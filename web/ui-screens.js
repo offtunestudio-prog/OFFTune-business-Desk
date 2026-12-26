@@ -15,7 +15,6 @@ const late=i=>isOpen(i)&&i.due_date<today();
 const money2=v=>v===undefined||v===null?"":inr(v);              // nothing at all when this person may not see the amount
 const totals=()=>isOwner();                                      // grand totals belong to the owner
 const owed=()=>isOwner()||canViewData("outstanding-balances");   // what the students of this team still have to pay
-const sumOr=(rows,key,word)=>totals()?inr(total(rows,key)):plural(rows.length,...word);
 const broken=i=>isOpen(i)&&i.promised_date&&i.promised_date<today();
 const waLink=(phone,text)=>{let d=String(phone||"").replace(/\D/g,"");if(!d)return "";if(d.length===10)d="91"+d;return `https://wa.me/${d}?text=${encodeURIComponent(text)}`;};
 const WA={bn:["Banglish",i=>`Hi ${i.customer}, OFFTune theke bolchi. Apnar ${i.label} ${money2(i.balance)} ${late(i)?`${day(i.due_date)} e deoar kotha chilo, ekhono baki ache`:`${day(i.due_date)} e deoar date`}. Payment hoye geche thakle please janaben. Dhonnobad!`],hi:["Hinglish",i=>`Hi ${i.customer}, OFFTune se. Aapka ${i.label} ${money2(i.balance)} ${late(i)?`${day(i.due_date)} ko due tha aur abhi pending hai`:`${day(i.due_date)} ko due hai`}. Agar payment ho gaya hai to please bata dijiye. Thank you!`],en:["English",i=>`Hi ${i.customer}, a friendly reminder from OFFTune: your ${i.label}${i.balance===undefined?"":` of ${inr(i.balance)}`} ${late(i)?"was":"is"} due on ${day(i.due_date)}. Please let us know if you have already paid.`]};
@@ -76,8 +75,7 @@ ACT.homeRange=v=>{ui.home=v;redraw();};
 SCREENS.overview.after=function(){incomeMath();const t=state.goal,team=state.homeTeam;wins([t,...(team||[])]);};
 
 /* Finance is in finance.js */
-showFinancePanel=()=>{};renderCollectionsWorkspace=()=>redraw();
-ACT.payKind=k=>{ui.payKind=k;redraw();};
+showFinancePanel=()=>{};ACT.payKind=k=>{ui.payKind=k;redraw();};
 
 /* ---------- Follow-up ---------- */
 document.addEventListener("change",e=>{if(e.target.matches?.("[data-wa]"))ACT.wa(e.target.value);});
@@ -118,7 +116,6 @@ SCREENS.targets={
   },
   after(){planTotals();const b=$(".plan"),n=$(".plan th.now");if(b&&n&&b.scrollWidth>b.clientWidth)b.scrollLeft=Math.max(0,n.offsetLeft-($("th",b)?.offsetWidth||0)-8);}
 };
-renderTargets=()=>redraw();
 function planTotals(){
   const bar=$(".save");if(!bar)return;const n=Object.keys(planner.edits).length;bar.hidden=!n;const d=$("[data-dirty]");if(d)d.textContent=`${plural(n,"change")} not saved`;
   if(planner.view!=="month")$$("[data-sum]").forEach(b=>{const p=(state.targetData?.team||[]).find(x=>String(x.id)===b.dataset.sum),w=p?.weeks.find(x=>x.week_start===planner.week);let diff=0;$$(`[data-plan^="${b.dataset.sum}|"]`).forEach(i=>diff+=num(i.value)-num(i.dataset.saved));const base=planner.view==="week"?(p?.monthly_target||0):(w?.base_target||0);b.textContent=planner.view==="week"&&p?.course_targets?.length?base:Math.max(0,base+diff);b.classList.toggle("chg",diff!==0);});
@@ -227,10 +224,9 @@ SCREENS.products={data:()=>["/api/products","/api/orders","/api/batches"],render
     <footer>${isOwner()&&p.commission_rate!==undefined?`<small>Incentive ${num(p.commission_rate)}%: manager ${num(p.manager_rate)}%, employee ${num(p.seller_rate)}%</small>`:"<span></span>"}<div class="row">${isOwner()?act(num(p.price)?"Edit":"Set price",`edit-product:${p.id}`,"s"):""}${isOwner()?iconBtn("trash","Delete product",`data-u="delProduct:${p.id}"`):""}${on?ub("Sell this",`sellThis:${p.id}`,"s p"):""}</div></footer></article>`;};
   return `<div class="bar"><div class="row"><strong>${plural(live.length,"item")} on sale</strong>${finder("[data-row]","Find a product")}</div>${isOwner()?`<div class="row">${ub("Tags","tags","")}${act("Add product","new-product","p","plus")}</div>`:""}</div>${tbar}${all?`<div class="two prod-top">${card2("What sells",donut(salesByCourse(orders),{mid:"sold in all",fmt:n=>String(n)}))}${card2("Sales each month",bars(months.map((k,i)=>({label:monthName(k),short:shortMonth(k),value:[...sold.values()].reduce((n,x)=>n+x.h[i],0)})),n=>`${n} sold`))}</div>`:""}${list.length?`<div class="prods">${live.map(card).join("")}</div>${off.length?`<h4 class="sep">Not on sale</h4><div class="prods">${off.map(card).join("")}</div>`:""}<div data-nomatch hidden>${none("No match","Check the spelling and try again.")}</div>`:none("No products yet","Add your first course to start selling.",isOwner()?act("Add product","new-product","p","plus"):"")}`;}};
 ACT.sellThis=id=>openSale({product:id});
-renderProducts=()=>redraw();
 SCREENS.expenses={data:()=>["/api/expenses"],render([list]){const k=ui.exp,[f,t]=rangeOf(k),span=Math.round((new Date(t)-new Date(f))/864e5)+1,before=k==="all"?0:total(list.filter(e=>e.date>=isoAdd(f,-span)&&e.date<f),"amount"),rows=list.filter(e=>e.date>=f&&e.date<=t),cats=new Map();state.expenses=list;rows.forEach(e=>cats.set(e.category,(cats.get(e.category)||0)+num(e.amount)));const C=[...cats].sort((a,b)=>b[1]-a[1]),sum=total(rows,"amount");
   return `<div class="bar">${seg("exp",[["month","This month"],["90d","3 months"],["1y","1 year"],["all","All time"]],k)}<div class="row">${finder("[data-row]","Find an expense")}${act("Add expense","new-expense","p","plus")}</div></div>${isManager()?`<p class="hint">You see the expenses you added. The owner sees all of them.</p>`:""}<section class="card hero"><header><div><span class="lab">${isManager()?"Added by me":"Spent"}</span><strong class="big">${inr(sum)}</strong><small>${plural(rows.length,"expense")}${change(sum,before,true)}</small></div></header>${C.length?`<ul class="cats">${C.slice(0,8).map(([n,v])=>`<li><span>${esc(n)}</span>${`<span class="mtr plain" style="--p:${sum?v/C[0][1]:0}"></span>`}<b>${inr(v)}</b></li>`).join("")}</ul>`:""}</section>${rows.length?`<ul class="list big">${rows.map(e=>`<li class="li" data-row><span class="li-main"><strong>${esc(e.description||e.category)}</strong><small>${esc(e.category)} · ${esc(e.method||"")}${e.recurring?" · repeats":""}${isOwner()&&e.added_by&&e.added_by!==state.user.name?` · added by ${esc(e.added_by)}`:""}</small></span><span class="li-side"><b>${inr(e.amount)}</b><small>${dShort(e.date)}</small></span>${iconBtn("edit","Edit expense",`data-u="editExpense:${e.id}"`)}${iconBtn("trash","Delete expense",`data-u="delExpense:${e.id}"`)}</li>`).join("")}</ul>`:none("No expenses in this period","Add what you spend to see real profit.")}`;}};
-renderExpenses=()=>redraw();ACT.exp=v=>{ui.exp=v;redraw();};
+ACT.exp=v=>{ui.exp=v;redraw();};
 
 /* ---------- Team ---------- */
 SCREENS.team={data:()=>["/api/team",isOwner()?"/api/team/designations":null,"/api/dashboard",allowed("targets")?"/api/targets?month="+thisMonth():null,"/api/installments","/api/orders"],render([team,des,dash,plan,ins,orders]){
@@ -244,7 +240,7 @@ SCREENS.team={data:()=>["/api/team",isOwner()?"/api/team/designations":null,"/ap
       <dl><div><dt>This month</dt><dd>${g?`${g.monthly_completed}${g.monthly_target?` of ${g.monthly_target}`:""}`:orders.filter(o=>Number(o.employee_id)===Number(p.id)&&o.date.startsWith(thisMonth())).length}</dd></div><div><dt>All sales</dt><dd>${t.conversions??mineNo.size}</dd></div><div><dt>Late students</dt><dd class="${lateN?"bad":""}">${new Set(ins.filter(i=>mineNo.has(i.order_no)&&late(i)).map(i=>i.order_no)).size}</dd></div></dl>
       ${g?.monthly_target?meter(g.monthly_completed,g.monthly_target,p.name):""}<footer>${allowed("targets")&&p.active?ub("Target",`goalOpen:${p.id}`,"s","target"):""}${Number(p.id)===Number(state.user.id)?"":act("Message",`send-team-message:${p.id}`,"s","mail")}${own||direct?act("Reset password",`reset-user-password:${p.id}`,"s"):Number(p.id)===Number(state.user.id)?ub("Change my password","myPassword","s"):""}${own&&num(t.incentive_pending)>0?act(`Pay ${inr(t.incentive_pending)}`,`payout:${p.id}`,"s p"):""}</footer></article>`;};
   return `<div class="bar"><div class="row">${tabs}${finder("[data-row]","Find a person")}</div><div class="row">${ub("My password","myPassword","s")}${isOwner()?act("Add person","new-user","p","plus"):isManager()?act("Add employee","new-user","p","plus"):""}</div></div>${team.length?`<div class="tcs">${[...team].sort((a,b)=>Number(b.active)-Number(a.active)||(a.role==="manager"?0:1)-(b.role==="manager"?0:1)||a.name.localeCompare(b.name)).map(row).join("")}</div>`:none("No one here yet","Add a manager or employee to share the work.",isOwner()?act("Add person","new-user","p","plus"):"")}`;}};
-renderTeam=async()=>redraw();ACT.team=v=>{ui.team=v;redraw();};
+ACT.team=v=>{ui.team=v;redraw();};
 
 /* ---------- Reports ---------- */
 SCREENS.reports={data:()=>["/api/orders","/api/payments","/api/installments",isOwner()?"/api/expenses":null],render([orders,pays,ins,exp]){
@@ -259,7 +255,7 @@ SCREENS.reports={data:()=>["/api/orders","/api/payments","/api/installments",isO
   ${card2(totals()?"Money received":"Sales",bars(rows.map((r,i)=>({label:name(r.k),short:unit===10?(rows.length>16&&i%3?"":r.k.slice(8)):new Date(r.k+"-01T00:00:00").toLocaleDateString("en-IN",{month:"short"}),value:totals()?Math.max(0,r.cash):r.sales})),totals()?inr:v=>plural(v,"sale")),"","hero")}
   ${reportMore(O,pays,ins,exp,from,to,rows,name)}
   ${card2(unit===10?"Day by day":"Month by month",`<div class="tw"><table><thead><tr><th>${unit===10?"Day":"Month"}</th><th class="r">Sales</th>${totals()?'<th class="r">Value</th>':""}${totals()?'<th class="r">Received</th>':""}${isOwner()?'<th class="r">Spent</th><th class="r">Left</th>':""}</tr></thead><tbody>${[...rows].reverse().filter(r=>r.sales||isOwner()&&(r.cash||r.spent)).map(r=>`<tr><td class="nw">${name(r.k)}</td><td class="r">${r.sales}</td>${totals()?`<td class="r">${inr(r.value)}</td>`:""}${totals()?`<td class="r">${inr(r.cash)}</td>`:""}${isOwner()?`<td class="r">${inr(r.spent)}</td><td class="r"><b>${inr(r.cash-r.spent)}</b></td>`:""}</tr>`).join("")||`<tr><td colspan="6">No activity in this period</td></tr>`}</tbody></table></div>`)}`;}};
-renderReports=()=>redraw();ACT.rep=v=>{ui.rep=v;redraw();};
+ACT.rep=v=>{ui.rep=v;redraw();};
 document.addEventListener("change",e=>{if(e.target.matches?.("[data-rep]")){ui[e.target.dataset.rep]=e.target.value;if((ui.repFrom||"")<=(ui.repTo||today())){e.target.blur();redraw();}else toast("The first date must be before the second",true);}});
 ACT.repCsv=()=>{const r=state.report,q=s=>`"${String(s).replace(/"/g,'""')}"`,lines=[["Period","Sales",...(r.hasMoney?["Sales value"]:[]),...(r.owner?["Received"]:[]),...(r.owner?["Spent","Left"]:[])].map(q).join(","),...r.rows.map(x=>[q(r.name(x.k)),x.sales,...(r.hasMoney?[x.value]:[]),...(r.owner?[x.cash]:[]),...(r.owner?[x.spent,x.cash-x.spent]:[])].join(","))];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv"}));a.download=`offtune-report-${r.from}-to-${r.to}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
 

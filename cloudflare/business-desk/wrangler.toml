@@ -5,8 +5,13 @@ compatibility_flags = ["python_workers"]
 workers_dev = true
 preview_urls = false
 
+# The database lives in Auckland. Running the API beside it turns twenty slow trips into one.
 [placement]
-mode = "smart"
+region = "azure:newzealandnorth"
+
+# Joins and shrinks the scripts and styles just before they go live.
+[build]
+command = "node ../../tools/build.mjs || node tools/build.mjs"
 
 [assets]
 directory = "../../web"

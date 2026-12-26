@@ -4,7 +4,7 @@
 "use strict";
 
 /* ---------- Icons ---------- */
-const ICONS={
+const ICONS={menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   home:'<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/>',
   money:'<rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><circle cx="12" cy="12" r="2.4"/>',
   phone:'<path d="M6 4h3l1.6 4-2 1.4a11 11 0 0 0 6 6l1.4-2 4 1.6v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4 6.200A2 2 0 0 1 6 4z"/>',
@@ -35,12 +35,13 @@ const ic=name=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n
 
 /* ---------- Small helpers ---------- */
 const num=v=>Number(String(v??0).replace(/,/g,"").replace(/[^0-9.-]/g,""))||0;
-const inr=v=>{ if(v===undefined||v===null)return "Hidden"; const n=num(v),cur=state.settings?.currency||"INR",dec=Number.isInteger(n)?0:2; return new Intl.NumberFormat("en-IN",{style:"currency",currency:cur,minimumFractionDigits:dec,maximumFractionDigits:dec}).format(n); };
+const inr=v=>{ if(v===undefined||v===null)return "Hidden"; return inrText((state.settings?.currency||"INR")+num(v)); };
+const inrFormat=memo(k=>new Intl.NumberFormat("en-IN",{style:"currency",currency:k.slice(0,3),minimumFractionDigits:+k[3],maximumFractionDigits:+k[3]})),inrText=memo(k=>{const n=Number(k.slice(3));return inrFormat(k.slice(0,3)+(Number.isInteger(n)?0:2)).format(n);});
 const total=(rows,key)=>Math.round(rows.reduce((n,r)=>n+num(r[key]),0)*100)/100;
 const plural=(n,one,many)=>`${n} ${n===1?one:many||one+"s"}`;
-const dShort=s=>s?new Date(`${String(s).slice(0,10)}T00:00:00`).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"—";
+const dShort=memo(s=>s?new Date(`${String(s).slice(0,10)}T00:00:00`).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"—");
 const isoAdd=(iso,n)=>{const d=new Date(`${iso}T00:00:00`);d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
-const monthName=m=>new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+const monthName=memo(m=>new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN",{month:"long",year:"numeric"}));
 const relDue=iso=>{const n=Math.round((new Date(`${iso}T00:00:00`)-new Date(`${today()}T00:00:00`))/864e5);return n===0?"Today":n===1?"Tomorrow":n===-1?"Yesterday":n<0?`${-n} days late`:n<=7?`In ${n} days`:dShort(iso);};
 const initials=n=>String(n||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]||"").join("").toUpperCase();
 const face=(p,size="")=>p?.avatar_data?`<span class="face ${size}"><img src="${esc(p.avatar_data)}" alt=""></span>`:`<span class="face ${size}" aria-hidden="true">${esc(initials(p?.name||p))}</span>`;
@@ -88,11 +89,11 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>prefs
 /* ---------- Data: show what we have at once, refresh behind it ---------- */
 const store=new Map();           // path -> {data,json,at,stale}
 const rawApi=api;
-const SAVED_PATHS=/^\/api\/(orders|products|batches|team|payments|installments|invoices|expenses|commissions|dashboard|targets|analytics|settings$|incentive|team\/messages)/;
+const SAVED_PATHS=/^\/api\/(orders|products|batches|team|payments|installments|invoices|expenses|commissions|dashboard|targets|analytics|settings$|incentive|team\/messages|reminders)/;
 api=async function(path,options={}){
   const get=String(options.method||"GET").toUpperCase()==="GET";
   const data=await rawApi(path,options);
-  if(get){const json=JSON.stringify(data);store.set(path,{data,json,at:Date.now(),stale:false});}
+  if(get){const json=JSON.stringify(data);store.set(path,{data,json,at:Date.now(),stale:false});keepSoon();}
   else if(!path.startsWith("/api/ai/agent")&&path!=="/api/preferences"){store.forEach(e=>e.stale=true);document.dispatchEvent(new CustomEvent("desk:saved",{detail:{path,data,body:options.body}}));}
   return data;
 };
@@ -119,9 +120,13 @@ function quietRedraw(){
   navigate(state.page,null,{quiet:true,behind:true});
 }
 const storeKey=()=>"offtune-data-v1:"+state.user?.id+":"+state.user?.role+":"+[...(state.user?.permissions||[]),...(state.user?.data_permissions||[])].sort().join(",");
-addEventListener("pagehide",()=>{if(!state.user)return;try{const out={};let size=0;for(const [k,e] of store){if(!SAVED_PATHS.test(k)||e.json.length>600000)continue;size+=e.json.length;if(size>2500000)break;out[k]=e.json;}sessionStorage.setItem(storeKey(),JSON.stringify(out));}catch{}});
-function restoreStore(){try{const saved=JSON.parse(sessionStorage.getItem(storeKey())||"null");for(const [k,json] of Object.entries(saved||{}))if(!store.has(k))store.set(k,{data:JSON.parse(json),json,at:0,stale:false});}catch{}}
-function forgetStore(){store.clear();try{Object.keys(sessionStorage).filter(k=>k.startsWith("offtune-")).forEach(k=>sessionStorage.removeItem(k));}catch{}}
+/* The last data stays on this device, so the next opening starts from it. Sign-out, another person or the end of the sign-in wipes it. */
+let keepTimer=0,keptJson="";
+function keepStore(){clearTimeout(keepTimer);keepTimer=0;if(!state.user||state.workspacePreview||!savedSession())return;try{const out={};let size=0;for(const [k,e] of store){if(!SAVED_PATHS.test(k)||e.json.length>600000)continue;size+=e.json.length;if(size>2000000)break;out[k]=e.json;}const json=JSON.stringify(out);if(json===keptJson)return;const key=storeKey();Object.keys(localStorage).filter(k=>k.startsWith("offtune-data")&&k!==key).forEach(k=>localStorage.removeItem(k));localStorage.setItem(key,json);keptJson=json;}catch{}}
+const keepSoon=()=>{if(!keepTimer)keepTimer=setTimeout(()=>(window.requestIdleCallback||setTimeout)(keepStore),2500);};
+addEventListener("pagehide",keepStore);document.addEventListener("visibilitychange",()=>{if(document.hidden)keepStore();});
+function restoreStore(){if(state.workspacePreview)return;try{const saved=JSON.parse(localStorage.getItem(storeKey())||"null");for(const [k,json] of Object.entries(saved||{}))if(!store.has(k))store.set(k,{data:JSON.parse(json),json,at:0,stale:false});}catch{}}
+function forgetStore(){clearTimeout(keepTimer);store.clear();forgetDevice();}
 
 loadCommon=async function(){
   const [products,batches,orders,team]=await Promise.all(["/api/products","/api/batches","/api/orders",isEmployee()?null:"/api/team"].map(p=>p?need([p],{fresh:true}).then(r=>r[0]).catch(()=>[]):[]));
@@ -143,8 +148,14 @@ renderNav=function(){
   $("#nav").innerHTML=custom.length?[...custom,...items.map(i=>i.id).filter(id=>!custom.includes(id))].filter(show).map(id=>link(byId.get(id))).join("")
     :NAV_GROUPS.map(([label,ids])=>{const list=ids.filter(show);return list.length?`<div class="ng">${label?`<p>${label}</p>`:""}${list.map(id=>link(byId.get(id))).join("")}</div>`:"";}).join("");
   $$("#nav [data-page]").forEach(n=>{n.onpointerenter=()=>prefetchPageData(n.dataset.page);});
-  updateNotificationUI();
+  drawTabs(byId);updateNotificationUI();
 };
+/* Phones: the four sections used most stay under the thumb. They follow the person's own menu order, if there is one. */
+function drawTabs(byId){
+  const mine=[...prefs.navOrder,"overview","collections","followup","my-students","reminders","messages","invoices"].filter((id,i,a)=>a.indexOf(id)===i&&byId.has(id)&&!prefs.navHidden.includes(id)).slice(0,4);
+  $("#tabs").innerHTML=mine.map(id=>`<button type="button" data-tab="${id}" class="${state.page===id?"on":""}">${ic(byId.get(id).icon)}<span>${({followup:"Dues","my-students":"Students"})[id]||esc(byId.get(id).label)}</span></button>`).join("")+`<button type="button" data-u="menu">${ic("menu")}<span>Menu</span></button>`;
+  $$("#tabs [data-tab]").forEach(n=>{n.onpointerdown=()=>prefetchPageData(n.dataset.tab);n.onclick=()=>n.dataset.tab===state.page?scrollTo({top:0,behavior:"smooth"}):navigate(n.dataset.tab);});
+}
 const baseNotify=updateNotificationUI;
 updateNotificationUI=function(){baseNotify();const now=Date.now(),n=(state.teamMessages||[]).filter(m=>m.direction==="inbox"&&!m.completed&&(!m.remind_at||new Date(m.remind_at).getTime()<=now)).length,b=$("#nav-unread");if(b){b.textContent=n>99?"99+":n;b.classList.toggle("hidden",!n);}};
 prefetchPageData=page=>{(SCREENS[page]?.data?.()||[]).filter(Boolean).forEach(p=>{if(!store.has(p))refetch(p).catch(()=>{});});};
@@ -167,6 +178,7 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind
   navigationGeneration++;
   state.page=page;
   $$("#nav .nl").forEach(n=>{const on=n.dataset.page===page;n.classList.toggle("on",on);on?n.setAttribute("aria-current","page"):n.removeAttribute("aria-current");});
+  $$("#tabs [data-tab]").forEach(n=>n.classList.toggle("on",n.dataset.tab===page));
   if(!$(`#nav [data-page="${page}"]`))renderNav();
   $("#page-title").textContent=NAV_META[page][0];document.title=`${NAV_META[page][0]} · OFFTune`;
   if(push&&!quiet&&location.hash!=="#"+page)window.history[location.hash?"pushState":"replaceState"](null,"","#"+page);
@@ -180,7 +192,9 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind
     if(behind&&box.lastHtml===html)return;                      // the same page came back: leave the screen alone
     if(html!==undefined){
       const hold=same?{x:$$(".tw,.seg",box).map(n=>n.scrollLeft),y:$$(".tw,.split-l",box).map(n=>n.scrollTop),find:$("[data-filter]",box)?.value}:null;
-      box.innerHTML=html;box.lastHtml=html;
+      const t=document.createElement("template");t.innerHTML=html;if(innerWidth<=760)foldTables(t.content);
+      const late=LONG.has(page)&&!(same&&y>500)&&!hold?.find?holdRows(t.content):[];
+      box.replaceChildren(t.content);box.lastHtml=html;lateRows=late;if(late.length)addRows(seq);
       if(hold){$$(".tw,.seg",box).forEach((n,i)=>{if(hold.x[i])n.scrollLeft=hold.x[i];});$$(".tw,.split-l",box).forEach((n,i)=>{if(hold.y[i])n.scrollTop=hold.y[i];});const f=$("[data-filter]",box);if(hold.find&&f){f.value=hold.find;f.dispatchEvent(new Event("input",{bubbles:true}));}}
     }
     box.dataset.screen=page;box.classList.remove("in");if(!same&&prefs.motion){void box.offsetWidth;box.classList.add("in");enterFx(box);}
@@ -188,6 +202,18 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind
     screen.after?.(data);
   }catch(e){if(seq===navSeq)box.innerHTML=`<div class="none">${ic("x")}<strong>This section could not load</strong><p>${esc(e.message)}</p>${ub("Try again","reload","p")}</div>`;}
 };
+/* Phones: a table with many columns becomes one card for each row, with its headings beside the figures. */
+function foldTables(box){$$(".tw:not(.fin-t,.grid12,.sheet,.mxt) table",box).forEach(t=>{const H=$$("thead th",t).map(h=>h.textContent.trim());if(H.length<5||t.querySelector("tbody .student-profile-link,tbody .mt"))return;t.parentElement.classList.add("fold");$$("tbody tr,tfoot tr",t).forEach(r=>[...r.children].forEach((c,i)=>{if(i&&H[i])c.dataset.l=H[i];}));});}
+/* Hundreds of students: the first rows are on the screen at once, the others follow in small groups while the page can already be used. */
+const LONG=new Set(["collections","followup","invoices","batches","my-students","expenses","reports","reminders"]),idle=f=>window.requestIdleCallback?requestIdleCallback(f,{timeout:120}):setTimeout(f,16);
+let lateRows=[];
+function holdRows(root){
+  const lists=$$("tbody,ul.list",root),out=[];if(lists.reduce((n,l)=>n+l.children.length,0)<70)return out;
+  let room=26;for(const l of lists){const rows=[...l.children],rest=rows.slice(room);room=Math.max(0,room-rows.length);if(rest.length){rest.forEach(r=>r.remove());out.push([l,rest]);}}return out;
+}
+function putRows(n){while(lateRows.length&&n>0){const [l,rows]=lateRows[0],part=rows.splice(0,n);l.append(...part);n-=part.length;if(!rows.length)lateRows.shift();}}
+function addRows(seq){idle(()=>{if(seq!==navSeq)return;putRows(60);if(lateRows.length)addRows(seq);});}
+const allRows=()=>putRows(Infinity);     // before anything looks through the whole page
 const redraw=(fresh=false)=>navigate(state.page,null,{quiet:fresh!==true});
 addEventListener("popstate",()=>{const p=location.hash.slice(1);if(p&&p!==state.page)navigate(p,null,{history:false});});
 
@@ -208,7 +234,7 @@ document.addEventListener("click",e=>{
   const i=n.dataset.u.indexOf(":"),name=i<0?n.dataset.u:n.dataset.u.slice(0,i),arg=i<0?"":n.dataset.u.slice(i+1);
   if(ACT[name]){e.preventDefault();ACT[name](arg,n,e);}
 });
-document.addEventListener("input",e=>{const f=e.target.closest?.("[data-filter]");if(!f)return;const q=f.value.trim().toLowerCase();let shown=0;$$(f.dataset.filter).forEach(r=>{r.hidden=!!q&&!r.textContent.toLowerCase().includes(q);if(!r.hidden)shown++;});const m=$("[data-nomatch]");if(m)m.hidden=shown>0||!q;});
+document.addEventListener("input",e=>{const f=e.target.closest?.("[data-filter]");if(!f)return;allRows();const q=f.value.trim().toLowerCase();let shown=0;$$(f.dataset.filter).forEach(r=>{r.hidden=!!q&&!r.textContent.toLowerCase().includes(q);if(!r.hidden)shown++;});const m=$("[data-nomatch]");if(m)m.hidden=shown>0||!q;});
 const finder=(selector,label="Search")=>`<label class="find">${ic("search")}<input type="search" data-filter="${esc(selector)}" placeholder="${esc(label)}" aria-label="${esc(label)}"></label>`;
 
 /* ---------- Customize ---------- */
