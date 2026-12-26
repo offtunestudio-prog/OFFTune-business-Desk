@@ -1,15 +1,84 @@
 /* OFFTune Business Desk · Courses: tags, the course > batch > student tree, and results by month. */
 "use strict";
 /* ---------- Tags ---------- */
-const TAGS=[["What it teaches",["Music production","Mixing and mastering","AI music","Music theory","Vocals","Beat making"]],["How it runs",["Live","Pre-recorded","One-to-one","Weekend","Evening"]],["Level",["Beginner","Intermediate","Advanced"]]];
-const tagGroup=t=>TAGS.findIndex(g=>g[1].some(x=>x.toLowerCase()===String(t).toLowerCase()));
-const tagChips=list=>(list||[]).length?`<span class="tgs">${list.map(t=>`<i class="tg g${tagGroup(t)}">${esc(t)}</i>`).join("")}</span>`:"";
-function tagPicker(on){const has=t=>on.some(x=>x.toLowerCase()===t.toLowerCase()),own=on.filter(t=>tagGroup(t)<0),chip=(t,sel)=>`<button type="button" class="tgp ${sel?"on":""}" data-tag="${esc(t)}" aria-pressed="${sel}">${esc(t)}</button>`;
-  return `<section class="full-row tagger"><strong>Tags</strong>${TAGS.map(([n,l])=>`<div><small>${n}</small><span>${l.map(t=>chip(t,has(t))).join("")}</span></div>`).join("")}<div><small>My own tags</small><span data-own>${own.map(t=>chip(t,true)).join("")}<input type="text" maxlength="32" placeholder="Type a tag, press Enter" data-newtag aria-label="New tag"></span></div></section>`;}
+const TAGS=[["What it teaches",["Mixing","Mastering","Mixing + Mastering + AI","Complete Music Production","Complete Music Production + AI"]],["How it runs",["Live","Pre-recorded","Live + Pre-recorded","One to One"]],["When",["Weekend","Evening"]]];
+const sameTag=(a,b)=>String(a).trim().toLowerCase()===String(b).trim().toLowerCase();
+const tagGroup=t=>TAGS.findIndex(g=>g[1].some(x=>sameTag(x,t)));
+const tagChips=(list,months)=>(list||[]).length||months?`<span class="tgs">${months?`<i class="tg mo">${ic("clock")}${plural(months,"month")}</i>`:""}${(list||[]).map(t=>`<i class="tg g${tagGroup(t)}">${esc(t)}</i>`).join("")}</span>`:"";
+const ownTags=(on=[])=>[...new Set([...(state.ownTags||[]),...on.filter(t=>tagGroup(t)<0)])];
+const tgp=(t,sel)=>`<button type="button" class="tgp ${sel?"on":""}" data-tag="${esc(t)}" aria-pressed="${sel}">${esc(t)}</button>`;
+function tagPicker(on){const has=t=>on.some(x=>sameTag(x,t));
+  return `<section class="full-row tagger"><strong>Tags</strong>${TAGS.map(([n,l])=>`<div><small>${n}</small><span>${l.map(t=>tgp(t,has(t))).join("")}</span></div>`).join("")}<div><small>My own tags</small><span data-own>${ownTags(on).map(t=>tgp(t,has(t))).join("")}<span class="newtag"><input type="text" maxlength="32" placeholder="Make a new tag" data-newtag aria-label="New tag"><button type="button" class="b s" data-addtag>${ic("plus")}<span>Add</span></button></span></span></div></section>`;}
 const pickedTags=form=>[...$$(".tgp.on",form).map(b=>b.dataset.tag),...$$("[data-newtag]",form).map(i=>i.value.trim()).filter(Boolean)];
-document.addEventListener("click",e=>{const b=e.target.closest?.(".tgp");if(b){b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));}});
-document.addEventListener("keydown",e=>{const i=e.target;if(e.key!=="Enter"||!i.matches?.("[data-newtag]"))return;e.preventDefault();const t=i.value.trim();if(!t)return;const old=$$(".tgp",i.closest(".tagger")).find(b=>b.dataset.tag.toLowerCase()===t.toLowerCase());if(old)old.classList.add("on");else i.insertAdjacentHTML("beforebegin",`<button type="button" class="tgp on" data-tag="${esc(t)}" aria-pressed="true">${esc(t)}</button>`);i.value="";});
-const usedTags=list=>[...new Set(list.flatMap(p=>p.tags||[]))].sort((a,b)=>tagGroup(a)-tagGroup(b)||a.localeCompare(b));
+function addTypedTag(box){const i=$("[data-newtag]",box),t=i.value.replaceAll(","," ").trim();if(!t){i.focus();return;}const old=$$(".tgp",box).find(b=>sameTag(b.dataset.tag,t));
+  if(old){old.classList.add("on");old.setAttribute("aria-pressed","true");}else i.closest(".newtag").insertAdjacentHTML("beforebegin",tgp(t,true));i.value="";i.focus();}
+document.addEventListener("click",e=>{const add=e.target.closest?.("[data-addtag]");if(add)return addTypedTag(add.closest(".tagger"));const b=e.target.closest?.(".tagger .tgp");if(b){b.classList.toggle("on");b.setAttribute("aria-pressed",b.classList.contains("on"));}});
+document.addEventListener("keydown",e=>{const i=e.target;if(e.key!=="Enter"||!i.matches?.("[data-newtag]"))return;e.preventDefault();addTypedTag(i.closest(".tagger"));});
+{const base=loadCommon;loadCommon=async function(){await Promise.all([base(),isOwner()?need(["/api/tags"],{fresh:true}).then(([t])=>{state.ownTags=t.own;}).catch(()=>{}):null]);};}
+/* The list of tags: the ready ones, and the owner's own to add, rename or remove. */
+function drawTags(){const box=$("[data-tags]");if(!box)return;const n=t=>(state.products||[]).filter(p=>(p.tags||[]).some(x=>sameTag(x,t))).length,own=ownTags();
+  box.innerHTML=`<section class="tagset"><strong>My own tags</strong>${own.length?`<ul>${own.map(t=>`<li data-t="${esc(t)}"><input value="${esc(t)}" maxlength="32" aria-label="Name of the tag ${esc(t)}"><small>${n(t)?plural(n(t),"course"):"Not used yet"}</small>${iconBtn("trash",`Remove ${t}`,"data-tagdel")}</li>`).join("")}</ul>`:`<p class="hint">None yet. Write a name below, and it is ready for every course.</p>`}<div class="newtag"><input maxlength="32" placeholder="Name of the new tag" data-tagnew aria-label="Name of the new tag"><button type="button" class="b p" data-tagadd>${ic("plus")}<span>Add tag</span></button></div></section>
+    <section class="tagset"><strong>Always there</strong>${TAGS.map(([g,l])=>`<div><small>${g}</small><span class="tgs">${l.map(t=>`<i class="tg g${tagGroup(t)}">${esc(t)}${n(t)?`<b>${n(t)}</b>`:""}</i>`).join("")}</span></div>`).join("")}</section>`;}
+async function changeTag(body,done){try{const r=await post("/api/tags",body);state.ownTags=r.own;await loadCommon();drawTags();if(ui.tag&&!usedTags(state.products).includes(ui.tag))ui.tag="";await redraw(true);toast(done);return true;}catch(e){toast(e.message,true);drawTags();return false;}}
+ACT.tags=()=>{openModal("Tags",'<div data-tags></div>',null);drawTags();
+  const box=$("[data-tags]"),add=async()=>{const i=$("[data-tagnew]",box),t=i.value.trim();if(!t)return i.focus();if(await changeTag({add:t},`${t} added`))$("[data-tagnew]",box)?.focus();};
+  box.onclick=e=>{if(e.target.closest("[data-tagadd]"))return add();const d=e.target.closest("[data-tagdel]");if(!d)return;const li=d.closest("li"),t=li.dataset.t;if(li.classList.contains("sure")||!(state.products||[]).some(p=>(p.tags||[]).some(x=>sameTag(x,t))))return changeTag({remove:t},`${t} removed`);li.classList.add("sure");$("small",li).textContent="Press again to take it off these courses";};
+  box.onkeydown=e=>{if(e.key!=="Enter")return;e.preventDefault();e.target.matches("[data-tagnew]")?add():e.target.blur();};
+  box.addEventListener("change",e=>{const li=e.target.closest("li");if(!li)return;const t=e.target.value.trim();if(!t){e.target.value=li.dataset.t;return;}if(t!==li.dataset.t)changeTag({rename:li.dataset.t,to:t},"Tag renamed");});};
+
+/* ---------- Icons: one for each course, ready-made or a picture of one's own ---------- */
+Object.assign(ICONS,{
+  piano:'<rect x="3.5" y="5" width="17" height="14" rx="2.500"/><path d="M9.200 12.500V19M14.800 12.500V19M7.500 5v7.500h3.400V5M13.100 5v7.500h3.400V5"/>',
+  guitar:'<path d="M14.300 9.700 19 5M17.400 3.400l3.200 3.200M13 8.200c-1.700-1.700-4-1.200-4.700.7-.4 1-.9 1.300-1.900 1.500-3.200.6-3.900 4.400-1.500 6.900s6.300 1.800 6.900-1.400c.2-1 .5-1.500 1.500-1.900 1.900-.7 2.400-3-.3-5.800z"/><circle cx="9.400" cy="14.600" r="1.500"/>',
+  drum:'<ellipse cx="12" cy="10" rx="7.500" ry="3"/><path d="M4.500 10v6.500c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3V10M10.500 9.500 5 3.500M13.500 9.500l5.500-6"/>',
+  vinyl:'<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M6.300 12A5.700 5.700 0 0 1 12 6.300M17.700 12a5.700 5.700 0 0 1-5.700 5.700"/>',
+  headphones:'<path d="M5 14v-2a7 7 0 0 1 14 0v2"/><rect x="3.500" y="13.500" width="4" height="6" rx="1.600"/><rect x="16.500" y="13.500" width="4" height="6" rx="1.600"/>',
+  speaker:'<rect x="6" y="3.500" width="12" height="17" rx="2.500"/><circle cx="12" cy="14.300" r="3.300"/><circle cx="12" cy="7.500" r="1.200"/>',
+  faders:'<path d="M6 4.500V13M6 16v3.500M12 4.500v2M12 9.500v10M18 4.500V11M18 14v5.500"/><rect x="4" y="13" width="4" height="3" rx="1"/><rect x="10" y="6.500" width="4" height="3" rx="1"/><rect x="16" y="11" width="4" height="3" rx="1"/>',
+  knob:'<circle cx="12" cy="13" r="5.500"/><path d="m12 13 2.500-3.200M12 4.500V3M5.200 7.700 4.100 6.600M18.800 7.700l1.100-1.100M4 14H2.500M21.500 14H20"/>',
+  wave:'<path d="M2.500 12.500h2l2-5 3 10.500 3-14 3 12.500 2-4h4"/>',
+  eq:'<path d="M3.500 15.500c3.800 0 3.600-9 7.200-9s3.300 8 5.800 8c1.800 0 1.900-2.500 4-2.500M3.500 19.500h17"/>',
+  meter:'<path d="M3.500 17.500a8.500 8.500 0 1 1 17 0zM12 17.500l3.200-5.500"/>',
+  laptop:'<rect x="5" y="5" width="14" height="10" rx="2"/><path d="M3 18.500h18M9 11.500v-3M12 12.500v-5M15 11.500v-3"/>',
+  record:'<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="3.800"/>',
+  sparkle:'<path d="M10.500 4.500c.8 4.900 2.300 6.400 7 7-4.700.8-6.200 2.300-7 7-.7-4.700-2.200-6.200-7-7 4.800-.6 6.300-2.100 7-7zM18.500 15.500v4M16.500 17.500h4"/>',
+  chip:'<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 4v3M14 4v3M10 17v3M14 17v3M4 10h3M4 14h3M17 10h3M17 14h3M10.500 13.500v-3l3 3v-3"/>',
+  robot:'<rect x="5" y="8.500" width="14" height="10.500" rx="3"/><path d="M12 8.500V5.500M9.300 13v1.200M14.700 13v1.200M2.500 12.500v3M21.500 12.500v3"/><circle cx="12" cy="4.500" r="1"/>',
+  wand:'<path d="M4.500 19.500 14.500 9.500M17.500 3.500v4M15.500 5.500h4M19 11.500v3M17.500 13h3M10 3.500v3M8.500 5h3"/>',
+  live:'<circle cx="12" cy="12" r="2.200"/><path d="M7.800 7.800a6 6 0 0 0 0 8.400M16.200 7.800a6 6 0 0 1 0 8.400M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
+  play:'<rect x="3.500" y="5" width="17" height="14" rx="3"/><path d="M10.300 9v6l5-3z"/>',
+  clock:'<circle cx="12" cy="12" r="8.300"/><path d="M12 7.500V12l3 2"/>',
+  book:'<path d="M12 6.800C10 5.400 7.500 5 4 5v13c3.500 0 6 .4 8 1.800 2-1.400 4.500-1.800 8-1.800V5c-3.500 0-6 .4-8 1.800zM12 6.800v13"/>',
+  certificate:'<circle cx="12" cy="9.500" r="5.500"/><path d="M9 14.200 7.500 20.500l4.500-2.300 4.500 2.300-1.500-6.300M10 9.600l1.400 1.400 2.600-2.800"/>',
+  star:'<path d="m12 4 2.400 5.200 5.600.6-4.200 3.800 1.200 5.600-5-2.900-5 2.900 1.200-5.600L4 9.800l5.600-.6z"/>',
+  crown:'<path d="M4.500 17.500 3.500 8l4.800 3.500L12 5.500l3.700 6L20.500 8l-1 9.500zM5 20.300h14"/>',
+  diamond:'<path d="M7 4.500h10l3.500 5L12 20 3.500 9.500zM3.500 9.500h17M12 20 8.500 9.500l1.500-5M12 20l3.500-10.500-1.500-5"/>',
+  flame:'<path d="M12 3.500c.5 3.500 5.500 5.500 5.500 10.500a5.500 5.500 0 0 1-11 0c0-2 1-3.500 2-4.500.3 1.500 1 2.200 1.800 2.500C10 9 10.500 6 12 3.500z"/>',
+  bolt:'<path d="M13 3.500 5.500 13.500H11l-1 7 7.500-10H12z"/>',
+  rocket:'<path d="M12 3c3 2.200 4.500 5.200 4.500 9l-2 3.500h-5L7.500 12c0-3.800 1.500-6.800 4.500-9zM7.600 12.500 5 15v3.500l3.500-2.200M16.400 12.500 19 15v3.500l-3.500-2.200M12 18v3"/><circle cx="12" cy="9.500" r="1.500"/>'});
+const COURSE_ICONS=[["music","Notes"],["piano","Piano"],["guitar","Guitar"],["drum","Drum"],["vinyl","Vinyl"],["headphones","Headphones"],["speaker","Speaker"],["mic","Microphone"],["faders","Mixer"],["knob","Knob"],["wave","Waveform"],["eq","EQ curve"],["meter","Meter"],["laptop","Laptop"],["record","Record"],["sparkle","AI sparkle"],["chip","AI chip"],["robot","Robot"],["wand","Magic wand"],["live","Live"],["play","Video"],["users","One person"],["team","Group"],["clock","Clock"],["sun","Day"],["moon","Evening"],["cal","Calendar"],["book","Book"],["certificate","Certificate"],["star","Star"],["crown","Crown"],["diamond","Diamond"],["flame","Flame"],["bolt","Bolt"],["rocket","Rocket"],["box","Box"]];
+/* Until one is chosen, the name of the course suggests an icon. */
+const iconFor=p=>{if(p?.icon)return p.icon;if(p&&p.product_type!=="course")return "box";const n=`${p?.name||""} ${(p?.tags||[]).join(" ")}`.toLowerCase();return /pre-?recorded/.test(n)&&!/live/.test(n)?"play":/mix|master/.test(n)?"faders":/production/.test(n)?"piano":"music";};
+const badge=(p,cls="")=>`<span class="cic ${cls}"><i class="rs" aria-hidden="true"></i>${p?.icon_image?`<img src="${esc(p.icon_image)}" alt="">`:ic(iconFor(p))}</span>`;
+function iconPicker(p){return `<section class="full-row tagger icons" data-icons><strong>Icon</strong><div class="ico-now"><span data-iconnow>${badge(p,"lg")}</span><div class="row"><label class="b s">${ic("up")}<span>Use my own picture</span><input type="file" accept="image/png,image/jpeg,image/webp" data-iconfile hidden></label></div></div><input type="hidden" name="icon" value="${esc(p?.icon_image||p?.icon||"")}"><div class="ico-g" role="group" aria-label="Icons">${COURSE_ICONS.map(([k,l])=>`<button type="button" class="${!p?.icon_image&&iconFor(p)===k?"on":""}" data-icon="${k}" title="${l}" aria-label="${l}" aria-pressed="${!p?.icon_image&&iconFor(p)===k}">${ic(k)}</button>`).join("")}</div></section>`;}
+function setIcon(box,value){const own=value.startsWith("data:");$("[name=icon]",box).value=value;$("[data-iconnow]",box).innerHTML=badge(own?{icon_image:value}:{icon:value},"lg");$$("[data-icon]",box).forEach(b=>{const on=b.dataset.icon===value;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});}
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-icon]");if(b)setIcon(b.closest("[data-icons]"),b.dataset.icon);});
+document.addEventListener("change",async e=>{const i=e.target;if(!i.matches?.("[data-iconfile]")||!i.files?.[0])return;const box=i.closest("[data-icons]");
+  try{const img=await createImageBitmap(i.files[0]),c=document.createElement("canvas"),k=Math.min(img.width,img.height);let out="";for(const n of [128,96,64]){c.width=c.height=n;const g=c.getContext("2d");g.clearRect(0,0,n,n);g.drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,n,n);out=c.toDataURL("image/webp",.86);if(!out.startsWith("data:image/webp"))out=c.toDataURL("image/png");if(out.length<56000)break;}setIcon(box,out);}
+  catch{toast("Choose a PNG, JPEG or WebP picture",true);}i.value="";});
+
+/* ---------- Course length, 1 to 6 months ---------- */
+const lengthPicker=n=>`<div class="full-row lng" data-length><label>Course length<select name="duration_months"><option value="">Not set</option>${[1,2,3,4,5,6].map(m=>`<option value="${m}" ${Number(n)===m?"selected":""}>${plural(m,"month")}</option>`).join("")}</select></label><div class="lng-g" role="group" aria-label="Course length">${[1,2,3,4,5,6].map(m=>`<button type="button" class="${Number(n)===m?"on":""}" data-m="${m}" aria-pressed="${Number(n)===m}"><b>${m}</b><small>${m===1?"month":"months"}</small></button>`).join("")}</div></div>`;
+const showLength=box=>{const v=$("select",box).value;$$("[data-m]",box).forEach(b=>{const on=b.dataset.m===v;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);});};
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-length] [data-m]");if(!b)return;const box=b.closest("[data-length]"),s=$("select",box);s.value=s.value===b.dataset.m?"":b.dataset.m;s.dispatchEvent(new Event("change",{bubbles:true}));});
+document.addEventListener("change",e=>{const box=e.target.closest?.("[data-length]");if(box)showLength(box);});
+/* A batch ends when its course does, until someone writes another date. */
+const courseEnd=(start,months)=>start&&months?isoAdd(addMonthsIso(start,Number(months)),-1):"";
+{const base=openBatch;openBatch=function(id=null){base(id);const f=$("#modal-form");if(!f?.end_date)return;const months=()=>rowOf(state.products,f.product_id.value)?.duration_months||0;f.end_date.closest("label").insertAdjacentHTML("beforeend",'<small class="field-hint" data-end></small>');let auto=!f.end_date.value||f.end_date.value===courseEnd(f.start_date.value,months());
+  const fit=()=>{const m=months(),e=courseEnd(f.start_date.value,m);if(auto)f.end_date.value=e;$("[data-end]",f).textContent=m?`This course runs ${plural(m,"month")}`:"";};
+  f.start_date.addEventListener("change",fit);f.product_id.addEventListener("change",fit);f.end_date.addEventListener("input",()=>{auto=!f.end_date.value;});fit();};}
+const tagRank=t=>{const i=TAGS.flatMap(g=>g[1]).findIndex(x=>sameTag(x,t));return i<0?99:i;};
+const usedTags=list=>[...new Set(list.flatMap(p=>p.tags||[]))].sort((a,b)=>tagRank(a)-tagRank(b)||a.localeCompare(b));
 const tagBar=list=>{const T=usedTags(list);if(ui.tag&&!T.includes(ui.tag))ui.tag="";return T.length?`<div class="tagbar" role="group" aria-label="Filter by tag"><button type="button" class="tgp ${ui.tag?"":"on"}" data-u="tag:">All</button>${T.map(t=>`<button type="button" class="tgp ${ui.tag===t?"on":""}" data-u="tag:${esc(t)}">${esc(t)}</button>`).join("")}</div>`:"";};
 const byTag=p=>!ui.tag||(p.tags||[]).includes(ui.tag);
 ACT.tag=t=>{ui.tag=t===ui.tag?"":t;redraw();};
@@ -18,7 +87,7 @@ ACT.tag=t=>{ui.tag=t===ui.tag?"":t;redraw();};
 SCREENS.batches={data:()=>["/api/batches","/api/products","/api/orders","/api/installments"],render([list,products,orders,ins]){
   keep("batches",list);keep("products",products);keep("orders",orders);keep("installments",ins);const seats=finSeats(orders,ins),live=products.filter(p=>p.product_type==="course"&&(p.active||seats.some(s=>s.p?.id===p.id)||list.some(b=>Number(b.product_id)===Number(p.id)))),rank={active:0,setup_needed:1,archived:2};
   const block=(p,B,S)=>{const t=finSum(S),loose=S.filter(s=>s.batches[0]===NO_BATCH).sort(byDue);
-    return `<section class="card crs" style="--pc:${p?CC(courseSlot(p.id)):"var(--c-rest)"}"><header><div class="crs-h"><i></i><div><h3>${esc(p?.name||"No course chosen")}</h3>${tagChips(p?.tags)}</div></div><div class="crs-n"><span><b>${B.length}</b><small>${B.length===1?"batch":"batches"}</small></span><span><b>${t.n}</b><small>${t.n===1?"student":"students"}</small></span>${owed()?`<span><b>${inr(t.left)}</b><small>left to collect</small></span>`:""}</div><div class="row">${p&&allowed("analytics")?ub("Results",`anCourse:${esc(p.name)}`,"s g"):""}${isEmployee()?"":ub("Add batch",`addBatch:${p?.id||""}`,"s","plus")}</div></header>
+    return `<section class="card crs" style="--pc:${p?CC(courseSlot(p.id)):"var(--c-rest)"}"><header><div class="crs-h">${badge(p)}<div><h3>${esc(p?.name||"No course chosen")}</h3>${tagChips(p?.tags,p?.duration_months)}</div></div><div class="crs-n"><span><b>${B.length}</b><small>${B.length===1?"batch":"batches"}</small></span><span><b>${t.n}</b><small>${t.n===1?"student":"students"}</small></span>${owed()?`<span><b>${inr(t.left)}</b><small>left to collect</small></span>`:""}</div><div class="row">${p&&allowed("analytics")?ub("Results",`anCourse:${esc(p.name)}`,"s g"):""}${isEmployee()?"":ub("Add batch",`addBatch:${p?.id||""}`,"s","plus")}</div></header>
       ${B.length?`<div class="fgs">${[...B].sort((a,b)=>(rank[a.status]??1)-(rank[b.status]??1)||String(b.start_date||"").localeCompare(String(a.start_date||""))).map(b=>{const L=S.filter(s=>s.o.products?.some(x=>Number(x.batch_id)===Number(b.id))&&s.batches[0]===b.name).sort(byDue),when=b.start_date?b.start_date>=today()?`Starts ${dShort(b.start_date)}`:`Since ${dShort(b.start_date)}`:"No start date",state=b.status==="active"?"":b.status==="archived"?" · closed":" · needs set-up";
         return finGroup("tree",b.name,`${when}${b.end_date?` to ${dShort(b.end_date)}`:""}${state}`,L,`<div class="fg-a">${ub("Add a student",`sellBatch:${b.product_id},${b.id}`,"s","plus")}${isEmployee()?"":act("Edit batch",`edit-batch:${b.id}`,"s")+iconBtn("trash","Remove batch",`data-action="remove-batch:${b.id}"`)}</div>${L.length?finTable(L,{where:false}):none("No students in this batch yet","Add the first one with a sale.")}`);}).join("")}</div>`:none("No batch under this course yet",isEmployee()?"":"Add one, then students can join it.")}
       ${loose.length?`<details class="fg loose" data-fg="tree:loose${p?.id||0}" ${ui.finOpen["tree:loose"+(p?.id||0)]?"open":""}><summary><span class="fg-h"><span><strong>${plural(finSum(loose).n,"student")} without a batch</strong><small>Give each one a batch with the calendar button</small></span></span>${ic("right")}</summary><div class="fg-b">${finTable(loose,{where:false})}</div></details>`:""}</section>`;};
@@ -26,7 +95,7 @@ SCREENS.batches={data:()=>["/api/batches","/api/products","/api/orders","/api/in
   return `<div class="bar"><div class="row"><strong>${plural(live.length,"course")} · ${plural(list.filter(b=>b.status==="active").length,"active batch","active batches")}</strong>${finder("[data-row]","Find a student")}</div><div class="row">${isOwner()?act("Add course","new-product","","plus"):""}${isEmployee()?"":act("Add batch","new-batch","p","plus")}</div></div>${tagBar(live)}
   ${C.map(p=>block(p,list.filter(b=>Number(b.product_id)===Number(p.id)),seats.filter(s=>s.courses[0]===p.name))).join("")||none("No course yet","Add a course first. Its batches and students will sit under it.",isOwner()?act("Add course","new-product","p","plus"):"")}${orphan.length&&!ui.tag?block(null,orphan,[]):""}<div data-nomatch hidden>${none("No match","Check the spelling and try again.")}</div>`;}};
 renderBatches=()=>redraw();
-ACT.addBatch=id=>{openBatch();const s=$("#modal-form [name=product_id]");if(s&&id)s.value=id;const a=$("#modal-form [name=active]");if(a)a.checked=true;};
+ACT.addBatch=id=>{openBatch();const s=$("#modal-form [name=product_id]");if(s&&id){s.value=id;s.dispatchEvent(new Event("change",{bubbles:true}));}const a=$("#modal-form [name=active]");if(a)a.checked=true;};
 ACT.sellBatch=a=>{const [p,b]=a.split(",");openSale({product:p});const s=$("#modal-form .batch-select");if(s&&[...s.options].some(o=>o.value===b)){s.value=b;s.dispatchEvent(new Event("change",{bubbles:true}));}};
 
 /* ---------- Results: any months, any course, any batch ---------- */

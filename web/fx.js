@@ -76,5 +76,10 @@
   document.documentElement.addEventListener("pointerleave",rest);
   /* a field hidden inside a closed "More options" must open when it needs fixing */
   document.addEventListener("invalid",e=>{let d=e.target.closest?.("details");while(d){d.open=true;d=d.parentElement.closest("details");}},true);
+  /* ---------- Engraved gold patterns ----------
+     Each certificate card and the sign-in page carry their rosettes on a layer of its own, so only that layer turns.
+     The angle follows the clock, so a page that is drawn again carries on from where it was. */
+  const turns=[[180,"a"],[130,"b"],[95,"c"]],rosettes=()=>$$(".card.hero:not(:has(>.rz)),.auth-wrap:not(:has(>.rz))").forEach(n=>{const t=performance.now()/1000;n.insertAdjacentHTML("beforeend",`<i class="rz" aria-hidden="true">${turns.map(([s,k])=>`<i class="${k}" style="animation-delay:-${(t%s).toFixed(2)}s"></i>`).join("")}</i>`);});
+  new MutationObserver(rosettes).observe($("#content").parentElement,{childList:true,subtree:true});rosettes();
   size();check();
 })();

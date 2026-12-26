@@ -7,6 +7,7 @@ import binascii
 import html
 import hmac
 import json
+import re
 import secrets
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -426,7 +427,7 @@ UNDO_TABLES = (
 UNDO_SKIP = ("/api/auth/", "/api/team/messages/read", "/api/profile", "/api/preferences", "/api/undo", "/api/data/", "/api/ai/", "/api/settings/ai", "/api/settings/voice-key",
              "/api/settings/logo", "/api/team/preview", "/api/team/reset-password")
 UNDO_LABELS = {
-    "/api/products": "Product added", "/api/products/update": "Product changed", "/api/products/delete": "Product deleted",
+    "/api/products": "Product added", "/api/products/update": "Product changed", "/api/products/delete": "Product deleted", "/api/tags": "Tags changed",
     "/api/batches": "Batch saved", "/api/batches/remove": "Batch removed", "/api/orders": "Sale recorded", "/api/orders/update": "Sale changed",
     "/api/orders/void": "Sale cancelled", "/api/orders/delete": "Sale deleted", "/api/orders/plan": "Payment plan changed", "/api/orders/batches": "Batch changed",
     "/api/installments/update": "Follow-up updated", "/api/payments": "Payment recorded", "/api/payments/update": "Payment changed", "/api/payments/delete": "Payment deleted",
@@ -699,6 +700,75 @@ async def auth_session(request: Request):
             "owner_name": session["owner_name"] if session["act_as_user_id"] else None}
 
 
+# The tags that are always there. The owner adds others of their own; those live in settings under course_tags.
+COURSE_TAGS = ("Mixing", "Mastering", "Mixing + Mastering + AI", "Complete Music Production", "Complete Music Production + AI",
+               "Live", "Pre-recorded", "Live + Pre-recorded", "One to One", "Weekend", "Evening")
+COURSE_ICONS = ("music", "piano", "guitar", "drum", "vinyl", "headphones", "speaker", "mic", "faders", "knob", "wave", "eq", "meter", "laptop",
+                "record", "sparkle", "chip", "robot", "wand", "live", "play", "users", "team", "clock", "sun", "moon", "cal", "book", "certificate",
+                "star", "crown", "diamond", "flame", "bolt", "rocket", "box")
+
+
+def _course_months(value):
+    """How long a course runs: 1 to 6 months, or nothing."""
+    if value in (None, "", 0, "0"):
+        return None
+    months = int(value)
+    if not 1 <= months <= 6:
+        raise ValueError("Choose a course length from 1 to 6 months")
+    return months
+
+
+def _course_icon(value):
+    """The name of a ready icon, or a small picture of the owner's own."""
+    icon = str(value or "").strip()
+    if icon.startswith("data:"):
+        if len(icon) > 60000:
+            raise ValueError("That picture is too large for an icon")
+        return _validated_image_data(icon, "icon")
+    if icon and icon not in COURSE_ICONS:
+        raise ValueError("Choose an icon from the list")
+    return icon
+
+
+def _tag_key(tag):
+    return " ".join(str(tag).split()).casefold()
+
+
+async def _own_tags(db):
+    return [str(t) for t in _json_list(await _setting(db, "course_tags", "[]") or "[]")]
+
+
+def _save_own_tags(db, tags):
+    return db.prepare("INSERT INTO settings(key,value) VALUES('course_tags',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(json.dumps(tags, ensure_ascii=False))
+
+
+async def _remember_tags(db, tags_json):
+    """A tag typed on a course is kept in the list, ready for the next course."""
+    own = await _own_tags(db)
+    known = {_tag_key(t) for t in (*COURSE_TAGS, *own)}
+    new = [t for t in _json_list(tags_json) if _tag_key(t) not in known]
+    return [_save_own_tags(db, own + new)] if new else []
+
+
+async def _settle_tags(db):
+    """Once: courses move from the first tag names to the names the owner chose, and a length written in the course name is filled in."""
+    if await _setting(db, "course_tags_version", "") == "2":
+        return
+    steps, own, fixed = [], await _own_tags(db), {_tag_key(t): t for t in COURSE_TAGS}
+    for row in _rows(await db.prepare("SELECT id,name,product_type,tags,duration_months FROM products").all()):
+        ai = bool(re.search(r"\bAI\b", row["name"] or ""))
+        moved = {"music production": ["Complete Music Production + AI" if ai else "Complete Music Production"], "ai music": ["Complete Music Production + AI"],
+                 "mixing and mastering": ["Mixing + Mastering + AI"] if ai else ["Mixing", "Mastering"], "one-to-one": ["One to One"]}
+        old = _json_list(row["tags"] or "[]")
+        tags = json.loads(_clean_tags([n for t in old for n in moved.get(_tag_key(t), [fixed.get(_tag_key(t), t)])]))
+        own += [t for t in tags if _tag_key(t) not in {_tag_key(x) for x in (*COURSE_TAGS, *own)}]
+        said = re.search(r"\b([1-6])\s*-?\s*months?\b", row["name"] or "", re.I)
+        months = row["duration_months"] or (int(said.group(1)) if said and row["product_type"] == "course" else None)
+        if tags != old or months != row["duration_months"]:
+            steps.append(db.prepare("UPDATE products SET tags=?,duration_months=? WHERE id=?").bind(json.dumps(tags, ensure_ascii=False), months, row["id"]))
+    await db.batch([*steps, _save_own_tags(db, own), db.prepare("INSERT INTO settings(key,value) VALUES('course_tags_version','2') ON CONFLICT(key) DO UPDATE SET value='2'")])
+
+
 def _clean_tags(value):
     """Short labels such as Live or Mixing & mastering, each once."""
     items = value if isinstance(value, list) else str(value or "").split(",")
@@ -710,13 +780,63 @@ def _clean_tags(value):
     return json.dumps(tags[:10], ensure_ascii=False)
 
 
+def _icon_of(row):
+    icon = row["icon"] or ""
+    return {"icon": "", "icon_image": icon} if icon.startswith("data:") else {"icon": icon}
+
+
+@app.get("/api/tags")
+async def course_tags(request: Request):
+    _, error = await _require_user(request, ("owner",))
+    if error:
+        return error
+    return {"ready": list(COURSE_TAGS), "own": await _own_tags(_env(request).DB)}
+
+
+@app.post("/api/tags")
+async def change_course_tags(request: Request):
+    """Add, rename or remove a tag of the owner's own. A new name reaches every course that has the tag."""
+    user, error = await _require_user(request, ("owner",))
+    if error:
+        return error
+    db = _env(request).DB
+    try:
+        data = await request.json()
+        names = {k: " ".join(str(data.get(k) or "").replace(",", " ").split())[:32] for k in ("add", "rename", "to", "remove")}
+    except (ValueError, TypeError, AttributeError):
+        return JSONResponse({"error": "Write the tag again"}, status_code=400)
+    own, ready = await _own_tags(db), {_tag_key(t): t for t in COURSE_TAGS}
+    at = {_tag_key(t): t for t in own}
+    steps = []
+    if names["add"]:
+        if _tag_key(names["add"]) in ready or _tag_key(names["add"]) in at:
+            return JSONResponse({"error": "This tag is already there"}, status_code=409)
+        if len(own) >= 40:
+            return JSONResponse({"error": "Forty tags of your own is the most. Remove one first."}, status_code=409)
+        own.append(names["add"])
+    elif names["remove"] or (names["rename"] and names["to"]):
+        old = _tag_key(names["remove"] or names["rename"])
+        if old not in at:
+            return JSONResponse({"error": "Only a tag of your own can be changed"}, status_code=404)
+        new = "" if names["remove"] else ready.get(_tag_key(names["to"])) or (names["to"] if _tag_key(names["to"]) == old else at.get(_tag_key(names["to"]), names["to"]))
+        own = [x for x in dict.fromkeys(new if _tag_key(t) == old else t for t in own) if x and _tag_key(x) not in ready]
+        for row in _rows(await db.prepare("SELECT id,tags FROM products WHERE tags IS NOT NULL").all()):
+            tags = _json_list(row["tags"] or "[]")
+            if any(_tag_key(t) == old for t in tags):
+                steps.append(db.prepare("UPDATE products SET tags=? WHERE id=?").bind(_clean_tags([new if _tag_key(t) == old else t for t in tags]), row["id"]))
+    else:
+        return JSONResponse({"error": "Write a name for the tag"}, status_code=400)
+    await db.batch([_save_own_tags(db, own), *steps, db.prepare("INSERT INTO audit_log(actor_id,action,entity) VALUES(?,'updated','course_tags')").bind(user["id"])])
+    return {"ready": list(COURSE_TAGS), "own": own, "courses_changed": len(steps)}
+
+
 @app.get("/api/products")
 async def products(request: Request):
     user, error = await _require_user(request, ("owner", "manager", "employee"))
     if error:
         return error
     rows = await _env(request).DB.prepare(
-        "SELECT id,sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,tags,active "
+        "SELECT id,sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,tags,duration_months,icon,active "
         "FROM products WHERE active=1 OR ?='owner' ORDER BY active DESC,name"
     ).bind(user["role"]).all()
     general = await _general_rates(_env(request).DB)
@@ -724,6 +844,7 @@ async def products(request: Request):
              "product_type": r["product_type"], "price": int(r["price_minor"] or 0) / 100,
              "currency": r["currency"], "installment_allowed": bool(r["installment_allowed"]),
              "active": bool(r["active"]), "price_set": int(r["price_minor"]) > 0, "tags": _json_list(r["tags"] or "[]"),
+             "duration_months": r["duration_months"], **_icon_of(r),
              **(dict(zip(("commission_rate", "seller_rate", "manager_rate"), _split_of(r, general))) if _sees(user, "commission-percentages") else {})}
             for r in _rows(rows)]
 
@@ -743,15 +864,16 @@ async def create_product(request: Request):
         rate, seller_rate, manager_rate = await _read_split(_env(request).DB, data)
         if not sku or not name or kind not in ("course", "sample_pack", "digital_product"):
             raise ValueError("Enter SKU, product name and a valid product type")
+        months, icon, tags = _course_months(data.get("duration_months")) if kind == "course" else None, _course_icon(data.get("icon")), _clean_tags(data.get("tags"))
     except (ValueError, TypeError, InvalidOperation) as exc:
         return JSONResponse({"error": str(exc) or "Check the product details"}, status_code=400)
     db = _env(request).DB
     try:
         created = await _first(db.prepare(
-            "INSERT INTO products(sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,active,tags) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING id"
-        ).bind(sku, name, kind, price, str(data.get("currency") or "INR")[:3], int(_boolean(data.get("installment_allowed"))), rate, seller_rate, manager_rate, int(price > 0), _clean_tags(data.get("tags"))))
-        await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'created','product',?)").bind(user["id"], created["id"]).run()
+            "INSERT INTO products(sku,name,product_type,price_minor,currency,installment_allowed,commission_rate,seller_rate,manager_rate,active,tags,duration_months,icon) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id"
+        ).bind(sku, name, kind, price, str(data.get("currency") or "INR")[:3], int(_boolean(data.get("installment_allowed"))), rate, seller_rate, manager_rate, int(price > 0), tags, months, icon))
+        await db.batch([db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'created','product',?)").bind(user["id"], created["id"]), *await _remember_tags(db, tags)])
     except Exception:
         return JSONResponse({"error": "Product was not saved. Check that its SKU is unique and try again."}, status_code=409)
     return JSONResponse({"id": created["id"]}, status_code=201)
@@ -765,14 +887,14 @@ async def update_product(request: Request):
     try:
         data = await request.json()
         product_id = int(data.get("id", 0))
-        changed_fields = ("name", "sku", "product_type", "price", "commission_rate", "seller_rate", "manager_rate", "installment_allowed", "active", "tags")
+        changed_fields = ("name", "sku", "product_type", "price", "commission_rate", "seller_rate", "manager_rate", "installment_allowed", "active", "tags", "duration_months", "icon")
         if product_id < 1 or not any(key in data for key in changed_fields):
             raise ValueError("Choose a product and at least one field to change")
     except (ValueError, TypeError) as exc:
         return JSONResponse({"error": str(exc) or "Check the product details"}, status_code=400)
     db = _env(request).DB
     product = await _first(db.prepare(
-        "SELECT id,name,sku,product_type,price_minor,commission_rate,seller_rate,manager_rate,installment_allowed,active,tags FROM products WHERE id=?"
+        "SELECT id,name,sku,product_type,price_minor,commission_rate,seller_rate,manager_rate,installment_allowed,active,tags,duration_months,icon FROM products WHERE id=?"
     ).bind(product_id))
     if not product:
         return JSONResponse({"error": "Product not found"}, status_code=404)
@@ -788,12 +910,15 @@ async def update_product(request: Request):
         active = int(_boolean(data["active"])) if "active" in data else int(product["active"])
         if not name or not sku:
             raise ValueError("Enter a product name and SKU")
+        tags = _clean_tags(data["tags"]) if "tags" in data else product["tags"]
+        months = None if kind != "course" else _course_months(data["duration_months"]) if "duration_months" in data else product["duration_months"]
+        icon = _course_icon(data["icon"]) if "icon" in data else product["icon"]
     except (ValueError, TypeError, InvalidOperation) as exc:
         return JSONResponse({"error": str(exc) or "Check the product details"}, status_code=400)
     try:
-        await db.prepare("UPDATE products SET name=?,sku=?,product_type=?,price_minor=?,commission_rate=?,seller_rate=?,manager_rate=?,installment_allowed=?,active=?,tags=? WHERE id=?").bind(
-            name, sku, kind, price, rate, seller_rate, manager_rate, installment_allowed, active, _clean_tags(data["tags"]) if "tags" in data else product["tags"], product_id).run()
-        await db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'updated','product',?)").bind(user["id"], product_id).run()
+        await db.prepare("UPDATE products SET name=?,sku=?,product_type=?,price_minor=?,commission_rate=?,seller_rate=?,manager_rate=?,installment_allowed=?,active=?,tags=?,duration_months=?,icon=? WHERE id=?").bind(
+            name, sku, kind, price, rate, seller_rate, manager_rate, installment_allowed, active, tags, months, icon, product_id).run()
+        await db.batch([db.prepare("INSERT INTO audit_log(actor_id,action,entity,entity_id) VALUES(?,'updated','product',?)").bind(user["id"], product_id), *(await _remember_tags(db, tags) if "tags" in data else [])])
     except Exception:
         return JSONResponse({"error": "Product was not updated. Check that its SKU is unique and try again."}, status_code=409)
     return {"ok": True, "product_id": product_id}
@@ -3378,7 +3503,7 @@ async def _ensure_day_table(db):
                      "note TEXT NOT NULL DEFAULT '', set_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")])
     # Each course carries its own split: how much goes to the seller and how much to the manager above them.
     wanted = {("products", "seller_rate"): "REAL", ("products", "manager_rate"): "REAL", ("order_items", "seller_rate"): "REAL", ("order_items", "manager_rate"): "REAL",
-              ("products", "tags"): "TEXT", ("invoices", "share_token"): "TEXT", ("invoices", "sent_at"): "TEXT", ("invoices", "sent_via"): "TEXT"}
+              ("products", "tags"): "TEXT", ("products", "duration_months"): "INTEGER", ("products", "icon"): "TEXT", ("invoices", "share_token"): "TEXT", ("invoices", "sent_at"): "TEXT", ("invoices", "sent_via"): "TEXT"}
 
     async def missing_columns():
         have = {(r["t"], r["c"]) for r in _rows(await db.prepare("SELECT m.name t,p.name c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name IN ('products','order_items','invoices')").all())}
@@ -3390,6 +3515,7 @@ async def _ensure_day_table(db):
             if (table, column) in await missing_columns():  # otherwise a second worker added it a moment ago
                 raise
     await _widen_manager_role(db)
+    await _settle_tags(db)
     _TARGET_TABLES["ready"] = True
 
 
@@ -5662,7 +5788,7 @@ AI_ACTION_GUIDE = (
     "plan_target edits weeks or days and needs user_id, month (YYYY-MM) and weeks[{week_start (a Monday), target}] or weeks[{week_start, days:{YYYY-MM-DD:count}}]; "
     "reschedule_target needs user_id, from_month, to_month; delete_target needs user_id, month; "
     "update_followup needs installment_id and outcome (contacted, no_answer, call_back, not_ready, promised, rescheduled, paid_later), optional reason, plus followup_at for call_back/no_answer/not_ready/rescheduled/paid_later and promised_date for promised/paid_later; "
-    "add_product needs name and price; optional sku (made by the app), product_type (course, sample_pack or digital_product), installment_allowed, tags (a list of short labels such as Live, Pre-recorded, Mixing & mastering), and the incentive: commission_rate is the total %, seller_rate is the employee's part and manager_rate the manager's part (6 alone means 3 and 3); update_product needs id and only the changed fields; archive_product stops selling it; delete_product needs id; "
+    "add_product needs name and price; optional sku (made by the app), product_type (course, sample_pack or digital_product), installment_allowed, tags (a list; the ready ones are " + ", ".join(COURSE_TAGS) + ", and any other short label becomes a new tag of the owner), duration_months (1 to 6, how long the course runs), icon (one of " + ", ".join(COURSE_ICONS) + "), and the incentive: commission_rate is the total %, seller_rate is the employee's part and manager_rate the manager's part (6 alone means 3 and 3); update_product needs id and only the changed fields; archive_product stops selling it; delete_product needs id; "
     "add_batch needs name and product_id; update_batch needs id and only changed fields; remove_batch needs id; assign_order_batches needs order_id and assignments; "
     "record_expense needs description and amount; optional spent_on, category, method; update_expense needs id and only the changed fields; delete_expense needs id; "
     "pay_incentive needs user_id and amount; update_incentive_due_date needs event_id and due_date; "
@@ -6644,7 +6770,7 @@ AGENT_MAX_PROPOSALS = 12
 AGENT_TOOL_SECTIONS = {"get_overview": "overview", "find_sales": "collections", "get_student": "collections", "find_dues": "followup", "outstanding": "followup", "find_payments": "collections",
     "list_products": "products", "list_batches": "batches", "find_invoices": "invoices", "list_expenses": "expenses", "list_team": "team", "get_incentives": "incentives",
     "get_targets": "targets", "get_person_target": "targets", "list_messages": "messages", "list_roles": "team", "business_settings": "settings", "find_period_targets": "targets", "course_analytics": "analytics", "monthly_report": "reports"}
-AGENT_PRIVATE_KEYS = {"phone", "email", "customer_phone", "customer_email", "avatar_data", "logo_data", "invoice_logo_data"}
+AGENT_PRIVATE_KEYS = {"phone", "email", "customer_phone", "customer_email", "avatar_data", "logo_data", "invoice_logo_data", "icon_image"}
 
 _SEARCH = {"type": "string", "description": "Optional words to filter by, e.g. a student name, order number or course"}
 _LIMIT = {"type": "integer", "description": "How many rows to return (default 25, max 60)"}
@@ -6659,7 +6785,7 @@ AGENT_READ_TOOLS = {
     "outstanding": ("/api/outstanding", "Money still to come from students: late now, due in the next N days or between two dates, by person and course, and who to call first with the step to take. Use it for every question about outstanding or due money and how to collect it.",
                     {"days": {"type": "integer", "description": "The next N days, e.g. 7, 30, 60, 90"}, "from": {"type": "string", "description": "YYYY-MM-DD"}, "to": {"type": "string", "description": "YYYY-MM-DD"}}, "Checking outstanding money"),
     "find_payments": ("/api/payments", "Receipts and refunds with date, amount, method and order.", {"search": _SEARCH, "limit": _LIMIT}, "Checking payments"),
-    "list_products": ("/api/products", "Courses and products with id, sku, price, commission rate, EMI allowed, active.", {"search": _SEARCH}, "Reading product catalog"),
+    "list_products": ("/api/products", "Courses and products with id, sku, price, commission rate, tags, length in months, EMI allowed, active.", {"search": _SEARCH}, "Reading product catalog"),
     "list_batches": ("/api/batches", "Course batches with id, name, course and status.", {"search": _SEARCH}, "Reading batches"),
     "find_invoices": ("/api/invoices", "Invoices with number, order, student, status, total and balance.", {"search": _SEARCH, "limit": _LIMIT}, "Checking invoices"),
     "list_expenses": ("/api/expenses", "Business expenses with date, category, amount and description.", {"search": _SEARCH, "limit": _LIMIT}, "Reading expenses"),
