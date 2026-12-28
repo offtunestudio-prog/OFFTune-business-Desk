@@ -271,17 +271,6 @@ body .modal input[type=color]{background:var(--raise);border-color:var(--line2)}
 .nbx{flex:none}.nbx button{width:32px;flex:none}.li-main,.mygoal li>span:first-child,.gl li>span:first-child{min-width:0;overflow-wrap:anywhere}
 .dot.b2::before{background:var(--g3)}
 .invoice-logo-setting,.invoice-logo-preview{background:var(--raise)!important}
-/* Sand dust (sand.js). It lies behind the page, and the cards let a little of it through. */
-#fx #sand{position:absolute;inset:auto 0 0;width:100%;height:74vh;height:74lvh;top:auto;opacity:1;animation:sandin 1.4s ease-out}@keyframes sandin{from{opacity:0}}
-.sandy #content :is(.card:not(.hero),.tw,.list.big,.gc,.tc,.prod,.fg){background:color-mix(in srgb,var(--surface) 80%,transparent)!important}
-:root[data-theme=dark].sandy #content .card.hero{background:linear-gradient(112deg,color-mix(in srgb,color-mix(in srgb,var(--g1) 66%,#14060a) 82%,transparent),color-mix(in srgb,color-mix(in srgb,var(--g1) 34%,#10070a) 76%,transparent) 52%,rgba(15,9,11,.76)) padding-box!important}
-:root[data-theme=dark].sandy #content .card.hero::after{display:block!important;opacity:1;padding:1px;background:var(--foil)}
-.sandy:has(#auth-screen:not(.hidden)) #fx{background:#0a0708!important}.sandy body .auth-wrap:not(.hidden){background:radial-gradient(900px 700px at 12% 0,color-mix(in srgb,var(--g1) 58%,#0a0607),transparent 72%)}
-@media (max-width:760px){
-  .sandy #content :is(.card:not(.hero),.tw,.list.big,.gc,.tc,.prod,.fg){background:color-mix(in srgb,var(--surface) 70%,transparent)!important}
-  :root[data-theme=dark].sandy #content .card.hero{background:linear-gradient(150deg,color-mix(in srgb,color-mix(in srgb,var(--g1) 66%,#14060a) 82%,transparent),color-mix(in srgb,color-mix(in srgb,var(--g1) 34%,#10070a) 70%,transparent) 52%,rgba(15,9,11,.7)) padding-box!important}
-}
-@media (min-width:1000px){.stats.five{grid-template-columns:repeat(5,minmax(0,1fr))}.dex-on .stats.five{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 /* Leads converted, and the choice of days */
 .when{display:grid;gap:10px;justify-items:end;min-width:0;max-width:100%}.daypick{display:flex;gap:10px;flex-wrap:nowrap}.daypick .dt{margin:0}
 .leadcard .lab+.big{margin-bottom:4px}.leadcard small.cmp{display:block;margin-top:2px}.leadcard .up{color:var(--good)!important}.leadcard .dn{color:var(--soft)}
@@ -289,4 +278,3 @@ body .modal input[type=color]{background:var(--raise);border-color:var(--line2)}
 .lead-none{margin:16px 0 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--soft)}.leads{margin-top:14px}
 .lead-all{margin-top:14px;border-top:1px solid var(--line)}.lead-all>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer;list-style:none;font-weight:560;color:var(--soft)}.lead-all>summary::-webkit-details-marker{display:none}.lead-all>summary:hover{color:var(--ink)}.lead-all>summary .ic{transition:transform .2s}.lead-all[open]>summary .ic{transform:rotate(90deg)}.lead-all .leads{margin-top:0}
 @media (max-width:760px){.when{justify-items:stretch;width:100%}.daypick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.daypick .dt{display:grid;gap:4px;min-width:0}body .daypick input{width:100%;min-width:0;padding-inline:9px}.card.hero>header>*,.leadcard>header>*{min-width:0}.leadcard>header{flex-wrap:wrap}.leadcard .when .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}.leadcard .when .seg button{padding-inline:2px;font-size:14px;min-height:42px}.leadcard .when .seg button[data-u$=custom]{grid-column:span 2}}
-.sandy #fx #sand{display:block}#fx #sand{display:none}

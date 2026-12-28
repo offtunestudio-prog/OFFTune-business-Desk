@@ -64,7 +64,7 @@ const allowed=page=>isOwner()||page==="overview"||page==="reminders"||(state.use
 /* The first colour (and the middle one, if there are three) make the gradient. The last is the fine gold touch: hairlines, tips and the main figure.
    The two are never blended into each other, because red blended with gold turns orange. */
 const THEMES=[["Red and certificate gold",["#a30f26","#d2b872"]],["Black and gold",["#2b2427","#d2b872"]],["Maroon and antique gold",["#6e0f1f","#bfa662"]],["Royal red and ivory",["#b3122d","#efe6cf"]],["Wine, ruby and gold",["#5a0a18","#a8102a","#d2b872"]],["Emerald and gold",["#0b5f47","#d2b872"]],["Plum and gold",["#4f1f63","#d2b872"]],["Graphite and silver",["#3a3d42","#c9ccd1"]]];
-const PREF_DEFAULT={look:4,grad:THEMES[0][1],glow:"rich",theme:"dark",accent:"#a30f26",density:"comfortable",motion:true,particles:true,sand:"on",side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
+const PREF_DEFAULT={look:4,grad:THEMES[0][1],glow:"rich",theme:"dark",accent:"#a30f26",density:"comfortable",motion:true,particles:true,side:"open",start:"overview",navHidden:[],navOrder:[],homeOrder:[],homeHidden:[],dex:{follow:true,auto:true,share:true,lang:"bn-IN"}};
 let prefs=structuredClone(PREF_DEFAULT),prefTimer=null;
 try{prefs=mergePrefs(JSON.parse(localStorage.getItem("offtune-prefs")||"{}"));}catch{}
 function mergePrefs(p){if(p&&typeof p==="object"&&Object.keys(p).length&&p.look!==4)p={...p,...(p.look===3?{}:{grad:PREF_DEFAULT.grad,glow:"rich"}),look:4,particles:true};   // everyone meets the gold once, and keeps the colours they chose
@@ -251,7 +251,6 @@ function customizeBody(){
     <div class="cz-b"><h4>Gradient light</h4><div class="picks">${pick("glow","rich","Rich")}${pick("glow","soft","Soft")}${pick("glow","off","Off")}</div></div>
     <div class="cz-b"><h4>Spacing</h4><div class="picks">${pick("density","comfortable","Roomy")}${pick("density","compact","Compact")}</div></div>
     <div class="cz-b"><h4>Movement</h4><div class="picks">${pick("motion","true","On")}${pick("motion","false","Off")}</div></div>
-    <div class="cz-b"><h4>Sand dust</h4><div class="picks">${pick("sand","on","On")}${pick("sand","off","Off")}</div></div>
     <div class="cz-b"><h4>Gold particles</h4><div class="picks">${pick("particles","true","On")}${pick("particles","false","Off")}</div></div>
     <div class="cz-b"><h4>Open first</h4><select data-start aria-label="Section that opens first">${nav.map(i=>`<option value="${i.id}" ${prefs.start===i.id?"selected":""}>${esc(i.label)}</option>`).join("")}</select></div>
     <div class="cz-two"><div class="cz-b"><h4>Menu</h4><ul class="ord">${order.map((id,ix)=>rowItem("nav",id,NAV_META[id][0],prefs.navHidden.includes(id),!ix,ix===order.length-1,id==="overview"||id==="settings")).join("")}</ul></div>
