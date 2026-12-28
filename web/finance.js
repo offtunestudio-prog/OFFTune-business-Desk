@@ -130,7 +130,7 @@ SCREENS.collections={
       const list=finMerge(seats).filter(FIN_F[ui.finFilter]||FIN_F.all).sort((a,b)=>a.courses[0].localeCompare(b.courses[0])||(a.batches[0]===NO_BATCH)-(b.batches[0]===NO_BATCH)||a.batches[0].localeCompare(b.batches[0])||a.o.customer.localeCompare(b.o.customer)),byCourse=[...new Set(list.map(s=>s.courses[0]))];
       body=`<div class="bar sub">${seg("finView",[["all","All students"],["course","Course wise"],["batch","Batch wise"]],ui.finView)}${finder("[data-row]","Find a student")}</div><div class="bar sub">${filters}${ui.finView==="all"?"":`<div class="row">${ub("Open all","finAll:1","g s")}${ub("Close all","finAll:0","g s")}</div>`}</div><div class="finance-student-register">${ui.finView==="all"?(list.length?byCourse.map(c=>{const r=list.filter(s=>s.courses[0]===c),t=finSum(r);return `<section class="fin-c"><h4 class="fg-s"><i style="background:${CC(courseSlot((products||[]).find(p=>p.name===c)?.id))}"></i>${esc(c)}<small>${plural(t.n,"student")}${owed()?` · ${inr(t.left)} left`:""}</small></h4>${finTable(r,{batchOnly:true})}</section>`;}).join(""):none("No students in this view",every.length?"Try another filter.":"Record your first sale to begin.",every.length?"":act("Record sale","new-sale","p","plus"))):finGroups(ui.finView,seats,batches,products)}<div data-nomatch hidden>${none("No match","Check the spelling and try again.")}</div></div>`;
     }else body=finOverview(seats,X,O,Y,batches,products);
-    return head+bar+body;
+    return (ui.finance==="overview"?leadCard(O,feeSeen()?Y:null,{where:ui.finBatch||ui.finCourse}):"")+head+bar+body;
   }
 };
 const finGoTo=()=>state.page==="collections"?redraw():navigate("collections");
