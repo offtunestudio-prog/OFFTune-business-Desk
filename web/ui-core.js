@@ -194,11 +194,12 @@ navigate=async function(page,_initial=null,{quiet=false,history:push=true,behind
       const hold=same?{x:$$(".tw,.seg",box).map(n=>n.scrollLeft),y:$$(".tw,.split-l",box).map(n=>n.scrollTop),find:$("[data-filter]",box)?.value}:null;
       const t=document.createElement("template");t.innerHTML=html;if(innerWidth<=760)foldTables(t.content);
       const late=LONG.has(page)&&!(same&&y>500)&&!hold?.find?holdRows(t.content):[];
-      box.replaceChildren(t.content);box.lastHtml=html;lateRows=late;if(late.length)addRows(seq);
+      box.classList.toggle("in",!same&&prefs.motion);box.replaceChildren(t.content);box.lastHtml=html;   // the class comes first, so the page is measured once and not twice
+      lateRows=late;if(late.length)addRows(seq);
       if(hold){$$(".tw,.seg",box).forEach((n,i)=>{if(hold.x[i])n.scrollLeft=hold.x[i];});$$(".tw,.split-l",box).forEach((n,i)=>{if(hold.y[i])n.scrollTop=hold.y[i];});const f=$("[data-filter]",box);if(hold.find&&f){f.value=hold.find;f.dispatchEvent(new Event("input",{bubbles:true}));}}
     }
     if(innerWidth<=760)$$(".seg,.set>nav",box).forEach(n=>{const o=n.querySelector(".on");if(o&&n.scrollWidth>n.clientWidth){const a=o.getBoundingClientRect(),b=n.getBoundingClientRect();if(a.right>b.right-30||a.left<b.left)n.scrollLeft+=a.left-b.left-(b.width-a.width)/2;}});   // the chosen tab is always in view
-    box.dataset.screen=page;box.classList.remove("in");if(!same&&prefs.motion){void box.offsetWidth;box.classList.add("in");enterFx(box);}
+    box.dataset.screen=page;if(!same&&prefs.motion){box.animate?.([{opacity:.001},{opacity:1}],{duration:150,easing:"ease-out"});enterFx(box);}
     if(same)scrollTo(0,y);
     screen.after?.(data);
   }catch(e){if(seq===navSeq)box.innerHTML=`<div class="none">${ic("x")}<strong>This section could not load</strong><p>${esc(e.message)}</p>${ub("Try again","reload","p")}</div>`;}

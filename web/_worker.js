@@ -35,9 +35,24 @@ export default {
 
     // The page and the device file belong together, so both come from the same place. Without a built version the plain files are used.
     if (path === "/" || path === "/sw.js") {
+      const key = url.origin + path, build = async () => {
+        const built = await env.BUSINESS_API.fetch(key), text = built.ok ? await built.text() : "";
+        if (!(path === "/" ? text.includes("/a/desk.") : /const SHELL=\{/.test(text))) return null;
+        const headers = { "Content-Type": path === "/" ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" };
+        if (path === "/") ctx.waitUntil(caches.default.put(key + "?near", new Response(text, { headers: { ...headers, "Cache-Control": "public, max-age=604800", "X-Kept": String(Date.now()) } })).catch(() => {}));
+        return send(new Response(text, { headers }), "public, max-age=0, must-revalidate");
+      };
       try {
-        const built = await env.BUSINESS_API.fetch(url.origin + path), text = built.ok ? await built.text() : "";
-        if (path === "/" ? text.includes("/a/desk.") : /const SHELL=\{/.test(text)) return send(new Response(text, { headers: { "Content-Type": path === "/" ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" } }), "public, max-age=0, must-revalidate");
+        // The Worker sits beside the database, far from India. The page itself holds no data, so a copy is kept close to the
+        // people who open it. It is handed out at once and renewed behind their back. A reload that asks for a fresh page gets one.
+        const fresh = path !== "/" || /no-cache|no-store|max-age=0/.test(request.headers.get("cache-control") || "");
+        const near = fresh ? null : await caches.default.match(key + "?near");
+        if (near) {
+          if (Date.now() - Number(near.headers.get("X-Kept")) > 20000) ctx.waitUntil(build().catch(() => {}));
+          const page = send(near, "public, max-age=0, must-revalidate"); page.headers.delete("X-Kept"); page.headers.delete("Age");
+          return page;
+        }
+        const built = await build(); if (built) return built;
       } catch { /* the plain file below */ }
     }
     const asset = await env.ASSETS.fetch(request);

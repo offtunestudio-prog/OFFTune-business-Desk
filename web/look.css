@@ -27,6 +27,10 @@ html,html body{background:var(--bg)!important}
 
 /* Hover. A thing grows from its middle or its inside moves. Its edge never slips from under the cursor, so nothing flickers. */
 #gold{position:fixed;inset:0;z-index:58;width:100%;height:100%;pointer-events:none}
+#fx>div{position:absolute;inset:0}#fx>div>i{position:absolute;top:0;will-change:transform;animation:mote 150s linear infinite}#fx>div>i>i{position:absolute;inset:0;background:var(--grain) center/contain no-repeat;animation:glim 6s ease-in-out infinite alternate}#fx.plain>div{display:none}
+@keyframes mote{from{transform:translate3d(0,102vh,0)}to{transform:translate3d(var(--x),-24px,0)}}@keyframes glim{from{opacity:.16}to{opacity:.66}}
+.gspark{position:fixed;z-index:58;pointer-events:none;background:var(--grain) center/contain no-repeat}
+@media (pointer:coarse){#gold,#fx>b{display:none}}
 #fx>b{background:radial-gradient(circle,color-mix(in srgb,var(--g1) 20%,transparent),color-mix(in srgb,var(--g1) 7%,transparent) 38%,transparent 70%)}
 .card,.stat,.gc,.tc,.prod,.fg,.aim,.pc,.ms{position:relative}
 .card::after,.stat::after,.gc::after,.tc::after,.prod::after,.fg::after,.aim::after,.pc::after,.ms::after{content:"";position:absolute;inset:0;z-index:3;padding:1.4px;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(230px circle at var(--mx,50%) var(--my,0),color-mix(in srgb,var(--g3) 30%,#fff),var(--g3) 34%,color-mix(in srgb,var(--g3) 52%,var(--surface)) 62%,transparent 78%);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .3s}
@@ -61,7 +65,7 @@ body .brand:hover img{transform:rotate(-6deg) scale(1.06)}body .modal-close{tran
 @media (hover:none){.b:hover:not(:disabled),button.stat:hover,.gc:hover,.tc:hover,.prod:hover,.pc:hover,.today>button:hover,.og3 button:hover,.pick:hover,.tgp:hover,.mp-g button:hover{transform:none!important}.card::after,.stat::after,.gc::after,.tc::after,.prod::after,.fg::after,.aim::after,.pc::after,.ms::after,.card::before,.stat::before{display:none}}
 
 .none .ic{animation:none!important}
-.in>*,.in .hb,.in .stat,.in .list.big>.li,.in tbody tr{animation:none}.in{animation:page .18s ease-out}@keyframes page{from{opacity:.001}}
+.in>*,.in .hb,.in .stat,.in .list.big>.li,.in tbody tr{animation:none}.in{animation:none}@keyframes page{from{opacity:.001}}
 body .modal-backdrop{backdrop-filter:none;background:rgba(6,3,4,.78);animation:page .12s}body .modal{animation:page .14s;background:var(--surface);border-color:var(--line2)}
 body .modal>header{position:sticky;top:0;background:var(--surface)}
 body .modal form>footer{z-index:4}
@@ -78,7 +82,7 @@ body .topbar{background:var(--bg)}
   background:linear-gradient(112deg,color-mix(in srgb,var(--g1) 66%,#14060a),color-mix(in srgb,var(--g1) 34%,#10070a) 52%,#0f090b) padding-box,var(--foil) border-box!important}
 .card.hero::after{display:none!important}
 .rz{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:.13}[data-glow=soft] .rz{opacity:.09}[data-glow=off] .rz{display:none}
-.rz>i,.rs{position:absolute;border-radius:50%;background:var(--g3);-webkit-mask:var(--rose) center/contain no-repeat;mask:var(--rose) center/contain no-repeat;animation:turn 180s linear infinite;will-change:transform}@keyframes turn{to{transform:rotate(1turn)}}
+.rz>i,.rs{position:absolute;border-radius:50%;background:var(--g3);-webkit-mask:var(--rose) center/contain no-repeat;mask:var(--rose) center/contain no-repeat;animation:turn 180s steps(2160) infinite;will-change:transform}@keyframes turn{to{transform:rotate(1turn)}}
 .rz>.a{width:520px;height:520px;right:-120px;top:calc(50% - 260px)}.rz>.b{width:230px;height:230px;right:300px;bottom:-118px;animation-duration:130s;animation-direction:reverse;opacity:.75}.rz>.c{width:150px;height:150px;left:38%;top:-78px;animation-duration:95s;opacity:.7}
 .auth-wrap>.rz>.a{width:min(1080px,190vw);height:auto;aspect-ratio:1;right:auto;left:calc(50% - min(540px,95vw));top:calc(50% - min(540px,95vw))}.auth-wrap>.rz>.b{width:300px;height:300px;right:-90px;bottom:-90px}.auth-wrap>.rz>.c{width:230px;height:230px;left:-70px;top:-70px}
 [data-motion=off] :is(.rz>i,.rs){animation:none}@media (prefers-reduced-motion:reduce){.rz>i,.rs{animation:none}}
@@ -101,7 +105,7 @@ body #toast.error{background:var(--bad);color:#1c0607}:root:not([data-theme=dark
 /* Bars are solid, so they never flicker at any zoom. */
 .mtr{height:8px;border-radius:6px;overflow:hidden;-webkit-mask:none;mask:none;background:var(--line2)}:root[data-theme=dark] .mtr{background:rgba(245,236,220,.13)}
 .mtr::after,.mtr.plain::after{inset:0 auto 0 0;width:calc(var(--p)*100%);transform:none;border-radius:6px 0 0 6px;background:linear-gradient(var(--edge),var(--edge)) right/3px 100% no-repeat,var(--sweep)}.mtr.full::after{background:var(--good)}
-.in .mtr::after{animation:grow .4s ease-out}@keyframes grow{from{width:0}}.win .mtr::after{animation:none}
+.in .mtr::after{transform-origin:0 50%;animation:grow .4s ease-out}@keyframes grow{from{transform:scaleX(0)}}.win .mtr::after{animation:none}
 .eq-c>i{-webkit-mask:none;mask:none;border-radius:6px 6px 3px 3px;background:color-mix(in srgb,var(--line) 55%,transparent);overflow:hidden}.eq-c>i::after{border-radius:6px 6px 3px 3px;inset:auto 0 0 0;height:calc(var(--h)*100%);transform:none;background:linear-gradient(var(--edge),var(--edge)) top/100% 3px no-repeat,linear-gradient(0deg,var(--g2),var(--g1));opacity:1;filter:none!important}.in .eq-c>i::after{animation:up .4s ease-out}@keyframes up{from{height:0}}
 .eq-c:hover>i::after,.eq-c:focus>i::after{filter:brightness(1.18)!important}
 .twin i{background:var(--g1)!important}.twin i+i{background:var(--g3)!important}
@@ -275,6 +279,7 @@ body .modal input[type=color]{background:var(--raise);border-color:var(--line2)}
 .when{display:grid;gap:10px;justify-items:end;min-width:0;max-width:100%}.daypick{display:flex;gap:10px;flex-wrap:nowrap}.daypick .dt{margin:0}
 .leadcard .lab+.big{margin-bottom:4px}.leadcard small.cmp{display:block;margin-top:2px}.leadcard .up{color:var(--good)!important}.leadcard .dn{color:var(--soft)}
 .stat.words strong{font-size:16.5px;line-height:1.3;letter-spacing:-.01em;overflow-wrap:break-word}
+.lead-h{margin:18px 0 0;font-size:15px;font-weight:600;color:var(--soft)}.lead-h+.leads{margin-top:4px}
 .lead-none{margin:16px 0 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:var(--soft)}.leads{margin-top:14px}
 .lead-all{margin-top:14px;border-top:1px solid var(--line)}.lead-all>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer;list-style:none;font-weight:560;color:var(--soft)}.lead-all>summary::-webkit-details-marker{display:none}.lead-all>summary:hover{color:var(--ink)}.lead-all>summary .ic{transition:transform .2s}.lead-all[open]>summary .ic{transform:rotate(90deg)}.lead-all .leads{margin-top:0}
 @media (max-width:760px){.when{justify-items:stretch;width:100%}.daypick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.daypick .dt{display:grid;gap:4px;min-width:0}body .daypick input{width:100%;min-width:0;padding-inline:9px}.card.hero>header>*,.leadcard>header>*{min-width:0}.leadcard>header{flex-wrap:wrap}.leadcard .when .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}.leadcard .when .seg button{padding-inline:2px;font-size:14px;min-height:42px}.leadcard .when .seg button[data-u$=custom]{grid-column:span 2}}
